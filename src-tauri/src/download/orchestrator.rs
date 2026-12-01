@@ -1,21 +1,20 @@
-//! Coordina il downloader multi-link (Milestone 4): probe, scheduler,
-//! worker uno per link, verifica finale dell'hash. Punto d'ingresso
-//! pubblico per l'integrazione futura con CLI/IPC (non ancora cablato lì —
-//! resta un `pub async fn` libero, come `resumable_download` prima di
-//! esserlo).
+//! Coordinates the multi-link downloader (Milestone 4): probe, scheduler,
+//! one worker per link, and final hash verification. Public entry point for
+//! future CLI/IPC integration (not wired up there yet — remains a standalone
+//! `pub async fn`, as `resumable_download` did before it was integrated).
 //!
-//! **Semplificazioni note rispetto alla spec, documentate qui invece che
-//! scoperte in silenzio**:
-//! - Nessun resume da riavvio: ogni chiamata crea un nuovo `download` (il
-//!   resume multi-segmento su DB esistente richiede rivalidazione ETag per
-//!   segmento, non ancora implementata — `resumable_download`, Milestone 3,
-//!   resta la via da usare per il resume single-link).
-//! - Un solo worker per link, non `AimdController` che ne fa partire/salire
-//!   N: il controller AIMD (`concurrency.rs`) esiste ma non è ancora
-//!   cablato al ciclo di vita del worker pool.
-//! - Dimensionamento dei segmenti fissato all'avvio da valori di bootstrap
-//!   (nessuna storia EWMA ancora raccolta), non ricalcolato in corsa.
-//! - DNS non pinnato per link (vedi `network::connector`).
+//! **Known simplifications relative to the spec, documented here rather
+//! than discovered silently**:
+//! - No resume after restart: each call creates a new `download` (multi-
+//!   segment resume from an existing DB requires per-segment ETag
+//!   revalidation, not yet implemented — use `resumable_download`, Milestone
+//!   3, for single-link resume).
+//! - One worker per link, rather than `AimdController` starting/increasing
+//!   N: the AIMD controller (`concurrency.rs`) exists but is not yet wired to
+//!   the worker pool lifecycle.
+//! - Segment sizes are set at startup from bootstrap values (no EWMA history
+//!   collected yet), not recalculated during a download.
+//! - DNS is not pinned per link (see `network::connector`).
 
 use crate::core::errors::OmniRouteError;
 use crate::download::chunk::segment_size_bytes;
@@ -44,17 +43,17 @@ const BOOTSTRAP_RTT_MS: u64 = 30;
 pub struct LinkSpec {
     pub key: String,
     pub connector: LinkConnector,
-    /// Stato iniziale del link. I worker vengono creati anche per i link
-    /// validati ma momentaneamente esclusi, così lo switch della UI può
-    /// abilitarli durante un download già in corso senza riavviarlo.
+    /// Initial link state. Workers are also created for validated but
+    /// temporarily excluded links, so the UI switch can enable them during
+    /// an active download without restarting it.
     pub enabled: bool,
     /// Connessioni concorrenti da aprire su questo link (§4.4: "start: 4
     /// connessioni per link"). Ogni worker apre una connessione nuova per
     /// segmento (nessun pooling, §4.2), quindi N worker con lo stesso
     /// `link_key` **sono** le N connessioni — non serve un meccanismo
-    /// separato. Il controllo AIMD (`concurrency.rs`) che fa salire/scendere
-    /// questo numero in corsa non è ancora cablato qui: il valore passato
-    /// resta fisso per tutta la durata del download.
+    /// separately. The AIMD controller (`concurrency.rs`) that increases or
+    /// decreases this value during a run is not wired up here yet: the
+    /// supplied value remains fixed for the whole download.
     pub connections: u32,
 }
 
@@ -77,11 +76,11 @@ pub enum DownloadRunState {
     Cancelled,
 }
 
-/// Presa esterna su un download in corso: permette a chi l'ha avviato
-/// (comando Tauri `start_download`) di leggerne il progresso e di
-/// pausare/annullare senza dover attendere il `Future` fino alla fine.
-/// `scheduler` è lo **stesso** `Arc` usato dai worker: leggerlo da fuori
-/// non serve un canale dedicato, i byte scritti sono già lì.
+/// External handle to an in-progress download: lets its caller (Tauri
+/// command `start_download`) read progress and pause/cancel without awaiting
+/// the `Future` until completion. `scheduler` is the **same** `Arc` used by
+/// workers; reading it externally needs no dedicated channel because the
+/// written-byte count is already there.
 pub struct DownloadHandle {
     pub download_id: i64,
     pub name: String,
@@ -105,11 +104,11 @@ pub async fn multi_link_download(
     multi_link_download_with_handle(db, url, dest, expected_sha256, links, None).await
 }
 
-/// Come `multi_link_download`, ma se `handle_tx` è dato, manda un
-/// `DownloadHandle` al chiamante non appena scheduler/worker sono pronti
-/// (prima di attendere il completamento) — è così che `start_download`
-/// (comando Tauri) può ritornare subito e lasciare il download andare in
-/// background, con pausa/annulla/progresso disponibili da quel momento.
+/// Like `multi_link_download`, but if `handle_tx` is provided, sends a
+/// `DownloadHandle` to the caller as soon as the scheduler/workers are ready
+/// (before waiting for completion). This lets `start_download` (Tauri
+/// command) return immediately and run the download in the background, with
+/// pause/cancel/progress available right away.
 pub async fn multi_link_download_with_handle(
     db: Arc<Mutex<StateDb>>,
     url: &str,
@@ -264,10 +263,10 @@ pub async fn multi_link_download_with_handle(
     }
     drop(tx); // il canale si chiude quando l'ultimo worker ha finito
 
-    // Primo errore fatale da un worker qualunque -> abortisce subito tutti
-    // gli altri, invece di lasciarli scrivere sul file in background mentre
-    // l'orchestrator è già andato avanti a calcolare l'hash (corruzione
-    // silenziosa altrimenti possibile).
+    // On the first fatal error from any worker, abort all others immediately
+    // instead of letting them write to the file in the background while the
+    // orchestrator has moved on to calculate the hash (which could otherwise
+    // silently corrupt the file).
     let mut first_error = None;
     let mut remaining = handles.len();
     while remaining > 0 {
@@ -297,9 +296,9 @@ pub async fn multi_link_download_with_handle(
     }
 
     if cancelled.load(std::sync::atomic::Ordering::Relaxed) {
-        // I worker si sono fermati puliti (nessun errore), ma su richiesta
-        // esplicita dell'utente: il file resta a metà, di proposito non
-        // verificato/marcato "done".
+        // Workers stopped cleanly (no errors), at the user's explicit
+        // request: the file intentionally remains incomplete and is not
+        // verified or marked "done".
         db.lock()
             .unwrap()
             .mark_download_status(download_id, "paused")
@@ -455,18 +454,18 @@ mod tests {
         p
     }
 
-    /// Due "link" (in realtà entrambi via `LinkConnector::Plain` verso lo
-    /// stesso server locale — il binding reale a interfacce diverse
-    /// richiede hardware multi-NIC, non disponibile in questo ambiente di
-    /// sviluppo, vedi `network::connector`) che scaricano concorrentemente
-    /// lo stesso file. Segmento piccolo apposta per forzare più lease reali
-    /// e contendersi la coda, non un solo segmento preso dal primo worker.
+    /// Two "links" (both actually use `LinkConnector::Plain` to reach the
+    /// same local server — binding to separate interfaces requires multi-NIC
+    /// hardware unavailable in this development environment; see
+    /// `network::connector`) download the same file concurrently. The small
+    /// segment size forces multiple real leases to contend for the queue,
+    /// rather than letting the first worker take the only segment.
     #[tokio::test]
     async fn two_links_download_the_same_file_concurrently_and_produce_correct_hash() {
         // > 10 MB (dimensione bootstrap del segmento, vedi BOOTSTRAP_*):
-        // forza almeno 2 segmenti reali, cosi' il test esercita davvero la
-        // contesa multi-worker sulla coda, non un solo segmento preso dal
-        // primo worker che arriva.
+        // Force at least 2 real segments so the test exercises multi-worker
+        // contention on the queue, rather than a single segment taken by the
+        // first worker to arrive.
         let body: Vec<u8> = (0..15_000_000u32).map(|i| ((i * 13) % 256) as u8).collect();
         let expected_hash = sha256_hex(&body);
         let server = test_server::spawn(Scenario::RangeSupported(body.clone())).await;
@@ -576,10 +575,10 @@ mod tests {
         server.stop();
     }
 
-    /// Verifica manuale (richiede hardware reale, if_index/local_ip da
-    /// `omni-route doctor`): riproduce esattamente il path reale di
-    /// `download-multi` per isolare se il bug WSAEFAULT osservato in CLI è
-    /// nell'orchestrator/worker o solo nel setup del runtime della CLI.
+    /// Manual check (requires real hardware and if_index/local_ip from
+    /// `omni-route doctor`): reproduces the real `download-multi` path to
+    /// isolate whether the WSAEFAULT seen in the CLI is in the
+    /// orchestrator/worker or only in CLI runtime setup.
     #[tokio::test]
     #[ignore]
     async fn debug_real_multi_link_download_against_hetzner() {

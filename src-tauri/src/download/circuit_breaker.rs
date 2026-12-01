@@ -18,9 +18,9 @@ const MAX_BACKOFF: Duration = Duration::from_secs(60);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
     Closed,
-    /// Il link è escluso fino a `retry_at`; oltre quell'istante è concesso
+    /// The link is excluded until `retry_at`; after that time it is allowed
     /// un solo tentativo di sondaggio (mezzo-aperto), non gestito come
-    /// stato a parte per semplicità: `is_available` lo calcola al volo.
+    /// a separate state for simplicity; `is_available` computes it on demand.
     Open { retry_at: Instant },
 }
 
@@ -45,7 +45,7 @@ impl CircuitBreaker {
         }
     }
 
-    /// `true` se il link può ricevere una nuova lease adesso: chiuso, oppure
+    /// `true` if the link can receive a new lease now: closed, or
     /// aperto ma con backoff scaduto (concede un tentativo di sondaggio).
     pub fn is_available(&self, now: Instant) -> bool {
         match self.state {
@@ -54,15 +54,15 @@ impl CircuitBreaker {
         }
     }
 
-    /// Un tentativo è riuscito: richiude il breaker e azzera il backoff.
+    /// An attempt succeeded: close the breaker again and reset the backoff.
     pub fn record_success(&mut self) {
         self.state = State::Closed;
         self.consecutive_failures = 0;
         self.next_backoff = INITIAL_BACKOFF;
     }
 
-    /// Un tentativo è fallito (fallimento di trasporto, non un 429/503 che
-    /// è responsabilità del server, non del link — vedi `worker.rs`).
+    /// An attempt failed (transport failure, not a 429/503, which is the
+    /// server's responsibility, not the link's — see `worker.rs`).
     pub fn record_failure(&mut self, now: Instant) {
         self.consecutive_failures += 1;
         if self.consecutive_failures >= FAILURE_THRESHOLD {
@@ -111,7 +111,7 @@ mod tests {
             cb.record_failure(t0);
         }
         assert!(!cb.is_available(t0 + Duration::from_secs(4)));
-        assert!(cb.is_available(t0 + Duration::from_secs(5)), "backoff iniziale è 5s");
+        assert!(cb.is_available(t0 + Duration::from_secs(5)), "initial backoff is 5s");
     }
 
     #[test]
@@ -145,7 +145,7 @@ mod tests {
         t += Duration::from_secs(5);
         assert!(cb.is_available(t), "backoff iniziale 5s scaduto");
 
-        // Il sondaggio fallisce di nuovo: soglia già raggiunta, riapre con
+        // The probe fails again: the threshold has already been reached; reopen with
         // backoff raddoppiato a 10s.
         cb.record_failure(t);
         assert!(!cb.is_available(t + Duration::from_secs(9)));
@@ -173,7 +173,7 @@ mod tests {
         assert!(cb.is_available(t + Duration::from_secs(60)), "5° apertura: raddoppio oltre 80s catturato dal tetto a 60s");
         t += Duration::from_secs(60);
 
-        // 6° fallimento: già al tetto, deve restarci (non continuare a
+        // 6th failure: already at the cap; stay there (do not keep
         // "raddoppiare" 60*2=120 senza cap).
         cb.record_failure(t);
         assert!(!cb.is_available(t + Duration::from_secs(59)));
