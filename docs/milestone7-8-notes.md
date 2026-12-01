@@ -1,112 +1,103 @@
-# Note — Milestone 7 (speed test, diagnostica, impostazioni, CLI) e 8 (stress test, tray, packaging)
+# Notes — Milestones 7 (speed test, diagnostics, settings, CLI) and 8 (stress test, tray, packaging)
 
-## Stato al 2026-08-21, fine sessione overnight
+## Status on 2026-08-21, end of overnight session
 
-### M7 — fatto
+### M7 — completed
 
-- **`core/events.rs`**: log eventi globale in memoria (buffer circolare,
-  200 voci), cablato in worker/orchestrator/monitor. Chiude il gap
-  "`recentEvents` sempre vuoto" lasciato aperto da M6. 4 test.
-- **`core/config.rs`**: `Settings`, schema `config.toml` esatto da spec
-  §9 (tutti i campi opzionali, default sensati), `load`/`save`. 7 test.
-  Cablato in `main.rs`: `start_download` usa
-  `resolved_max_connections()` e `download_directory` invece dei
-  valori fissi delle sessioni precedenti. `Settings.svelte` ha ora tab
-  Download e Comportamento realmente funzionanti (prima erano solo
-  presentati).
-- **`core/power.rs`**: `StayAwakeGuard` — `SetThreadExecutionState`
-  per tutta la durata di un download (§4.9, mai fatto prima stanotte).
-- **CLI**: `omni-route doctor`/`download`/`download-multi` esistevano
-  già (M1/M4). I comandi aggiuntivi della spec §9
-  (`resume --all`, `status`, `pause <id>`, `cancel <id>`, `links
-  --rename/--enable/--disable`, `test [URL]`, `--json`) **non sono
-  stati aggiunti**: con la GUI ormai funzionante (M6) e pausa/annulla/
-  gestione link già raggiungibili da lì, ho dato priorità a chiudere
-  quanti più pezzi diversi della roadmap possibile piuttosto che
-  approfondire la CLI, che resta comunque utilizzabile per l'uso
-  scriptabile di base già implementato.
-- **Diagnostica in UI**: presente (`Settings.svelte` → Avanzate),
-  riusa `doctor_report`. Nessun visualizzatore di log su file dedicato
-  (`apri cartella dei log`/`apri config.toml` di §6.6 non implementati
-  come pulsanti, ma i percorsi esistono davvero:
-  `app_data_dir()/registry.db` e ora anche `config.toml`).
-- **SpeedTest.svelte**: riusa `doctor` (nessun `metrics/benchmark.rs`
-  dedicato — vedi `milestone6-notes.md` punto 8).
+- **`core/events.rs`**: global in-memory event log (circular buffer,
+  200 entries), connected to worker/orchestrator/monitor. Closes the
+  "`recentEvents` always empty" gap left open by M6. 4 tests.
+- **`core/config.rs`**: `Settings`, exact `config.toml` schema from spec
+  §9 (all fields optional, sensible defaults), `load`/`save`. 7 tests.
+  Connected in `main.rs`: `start_download` now uses
+  `resolved_max_connections()` and `download_directory` instead of the
+  fixed values from earlier sessions. `Settings.svelte` now has working
+  Download and Behavior tabs (they were previously presentation only).
+- **`core/power.rs`**: `StayAwakeGuard` — `SetThreadExecutionState` for
+  the duration of a download (§4.9, not implemented before this session).
+- **CLI**: `omni-route doctor`/`download`/`download-multi` already existed
+  (M1/M4). The extra commands from spec §9 (`resume --all`, `status`,
+  `pause <id>`, `cancel <id>`, `links --rename/--enable/--disable`,
+  `test [URL]`, `--json`) **were not added**. With the GUI working (M6),
+  pause/cancel/link management were already available there, so priority
+  went to covering more distinct roadmap items rather than expanding the
+  CLI. The CLI remains usable for the basic scripting workflows already
+  implemented.
+- **UI diagnostics**: available under `Settings.svelte` → Advanced and
+  reuses `doctor_report`. No dedicated file-log viewer (`open log folder` /
+  `open config.toml` from §6.6 are not implemented as buttons), but the
+  paths exist: `app_data_dir()/registry.db` and now `config.toml` too.
+- **`SpeedTest.svelte`**: reuses `doctor` (no dedicated
+  `metrics/benchmark.rs`; see item 8 in `milestone6-notes.md`).
 
-### M8 — fatto
+### M8 — completed
 
-- **Tray**: icona con tooltip aggiornato ogni 250ms con la velocità
-  totale corrente (§6.8), click sinistro riporta in primo piano la
-  finestra principale.
-- **Notifica di sistema**: a download completato, una sola volta per
-  transizione (`tauri-plugin-notification`).
-- **Packaging MSI + NSIS**: era già configurato in `tauri.conf.json`
-  da una sessione precedente (`bundle.targets: ["nsis", "msi"]`) —
-  verificato presente, nessun lavoro aggiuntivo necessario lì.
-  "Portabile" nel senso della spec corrisponde al `.exe` compilato
-  direttamente (`target/release/omni-route.exe`), non serve un target
-  Tauri dedicato per quello.
+- **Tray**: icon with tooltip updated every 250 ms with current total speed
+  (§6.8); left-click brings the main window to the foreground.
+- **System notification**: shown once when a download completes
+  (`tauri-plugin-notification`).
+- **MSI + NSIS packaging**: already configured in `tauri.conf.json` by an
+  earlier session (`bundle.targets: ["nsis", "msi"]`) and verified; no
+  extra work was needed. "Portable" in the spec means the executable built
+  directly (`target/release/omni-route.exe`); it does not need a dedicated
+  Tauri target.
 
-### M8 — non fatto, e perché onestamente non è stato tentato
+### M8 — not completed, and why it was not attempted
 
-- **Stress test file > 100 GB, rete instabile**: richiede ore di
-  download reali di file enormi e/o hardware che simuli instabilità di
-  rete — non eseguibile in modo significativo in questa sessione
-  (nemmeno con tempo illimitato avrebbe senso automatizzarlo qui: è un
-  test che richiede l'ambiente reale dell'utente).
-- **Profiling**: nessun profiler è stato collegato. Andrebbe fatto con
-  un vero carico multi-link su hardware reale multi-interfaccia (che
-  l'ambiente di sviluppo non ha, un solo Wi-Fi disponibile — vedi
-  `milestone4-notes.md`), altrimenti i numeri non significherebbero
-  granché.
-- **"Avvia con Windows"**: opzione presente nel mockup §6.6 ma non
-  implementata (richiede una entry nel registro `Run` o un task
-  pianificato — non fatto).
-- **"Riduci a icona nella tray"**: la tray esiste ed è funzionante
-  (tooltip, click per riportare in primo piano), ma il comportamento
-  "chiudi la finestra e resta solo in tray invece di uscire" non è
-  cablato (oggi chiudere la finestra chiude l'app, comportamento
-  Tauri di default).
+- **Stress test with files over 100 GB and unstable networking**: requires
+  hours of real downloads of huge files and/or hardware that simulates
+  network instability. It cannot be meaningfully run in this session (and
+  would not make sense to automate here even with unlimited time: it requires
+  the user's real environment).
+- **Profiling**: no profiler was attached. This should be done under a real
+  multi-link load on multi-interface hardware (the development environment
+  has only one Wi-Fi connection; see `milestone4-notes.md`), or the numbers
+  would not mean much.
+- **"Start with Windows"**: shown in the §6.6 mockup but not implemented
+  (requires a registry `Run` entry or scheduled task).
+- **"Minimize to tray"**: tray works (tooltip and click to bring the window
+  forward), but closing the window does not leave the app in the tray; it
+  exits instead, which is Tauri's default behavior.
 
-## Verifica visiva reale, fatta per la prima volta stanotte
+## Real visual verification, completed for the first time overnight
 
-Il blocco loopback ambientale (documentato 4 volte tra M3 e M6) si è
-finalmente risolto abbastanza a lungo da permettere di:
-1. Avviare `vite` dev server e raggiungerlo.
-2. Usare `playwright` (installato al volo nello scratchpad, non nel
-   progetto) per screenshot reali: tema chiaro, tema scuro, pannello
-   Impostazioni (5 tab), pannello Test connessioni.
-3. **Trovare e fixare un bug reale**: `SpeedTest.svelte` non gestiva
-   l'errore di `invoke` (pannello bianco invece di un messaggio).
-   Fixato, riverificato visivamente.
+The environmental loopback blocker (documented four times between M3 and
+M6) finally cleared long enough to:
 
-**Limite di questa verifica**: è stata fatta con `vite` puro, **senza**
-il runtime Tauri dietro (`window.__TAURI_INTERNALS__` assente) — quindi
-conferma che il layout/CSS/componenti Svelte sono corretti e che gli
-errori di rete/IPC vengono gestiti con grazia, ma **non** che i
-comandi Tauri veri (start_download, il monitor 4Hz, la tray, le
-notifiche) funzionino end-to-end con l'app reale. Quello richiede
-`cargo tauri dev` o `cargo tauri build`, mai lanciato in questa
-sessione (comando lungo, non essenziale rispetto a coprire più
-milestone possibile). **Prossimo passo naturale**: lanciarlo alla
-prossima sessione, è il test end-to-end che manca per dire davvero
-"la GUI funziona", non solo "compila e renderizza".
+1. Start Vite's dev server and reach it.
+2. Use `playwright` (installed temporarily in the scratchpad, not in the
+   project) to capture real screenshots: light theme, dark theme, Settings
+   panel (5 tabs), and Connection Test panel.
+3. **Find and fix a real bug**: `SpeedTest.svelte` did not handle an
+   `invoke` error (it showed a blank panel instead of a message). Fixed and
+   visually rechecked.
 
-## Riepilogo onesto di tutta la sessione overnight (M1→M8)
+**Limit of this verification**: it used plain `vite`, **without** the Tauri
+runtime (`window.__TAURI_INTERNALS__` was absent). It confirms the
+Svelte/CSS layout and components render correctly and that network/IPC errors
+are handled gracefully, but **does not** confirm the real Tauri commands
+(`start_download`, the 4 Hz monitor, tray, notifications) work end to end in
+the actual app. That requires `cargo tauri dev` or `cargo tauri build`, which
+was not run in this session (a long command, not essential to covering more
+milestones). **Natural next step**: run it next session; this is the missing
+end-to-end test needed to say "the GUI works," not only "it builds and
+renders."
 
-| Milestone | Stato | Verificato con |
+## Honest summary of the entire overnight session (M1→M8)
+
+| Milestone | Status | Verified with |
 |---|---|---|
-| M1 discovery/binding | Chiusa | Hardware reale (`doctor`) |
-| M2 probe/download singolo | Chiusa | Download HTTPS reale 1GB |
-| M3 SQLite/resume/crash recovery | Chiusa | 100 crash injection |
-| M4 multi-link | Core chiuso, gap documentati | Hardware reale (1 link, `download-multi`) |
-| M5 hot-plug/circuit breaker/registro | Core chiuso, hot-plug live non cablato | Test automatici |
-| M6 GUI | Implementata, gap documentati | **Verifica visiva reale** (stanotte) |
-| M7 impostazioni/log/diagnostica | Core chiuso, CLI estesa non fatta | Test automatici + visiva |
-| M8 tray/notifiche/packaging | Fatto quanto ragionevolmente possibile qui | Compilazione, non hardware/tempo reale |
+| M1 discovery/binding | Complete | Real hardware (`doctor`) |
+| M2 probe/single download | Complete | Real 1 GB HTTPS download |
+| M3 SQLite/resume/crash recovery | Complete | 100 crash injections |
+| M4 multi-link | Core complete, gaps documented | Real hardware (1 link, `download-multi`) |
+| M5 hot-plug/circuit breaker/registry | Core complete, live hot-plug not connected | Automated tests |
+| M6 GUI | Implemented, gaps documented | **Real visual verification** (overnight) |
+| M7 settings/log/diagnostics | Core complete, CLI expansion not done | Automated tests + visual check |
+| M8 tray/notifications/packaging | Done as far as reasonably possible here | Build, not real hardware/time |
 
-Codice: ~35 file Rust nuovi/modificati, ~16 file Svelte/TS nuovi,
-oltre 160 test automatici (quasi tutti verdi con continuità — l'unico
-disturbo ricorrente è il blocco loopback ambientale, mai un bug del
-progetto, sempre auto-risolto). Circa 20 commit stanotte, tutti con
-messaggio che spiega il *perché*, non solo il *cosa*.
+Code: about 35 new/modified Rust files, about 16 new Svelte/TS files, and
+over 160 automated tests (nearly all consistently passing — the only
+recurring disruption was the environmental loopback blocker, never a project
+bug and always self-resolving). About 20 commits overnight, each explaining
+the *why*, not only the *what*.

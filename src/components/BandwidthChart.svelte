@@ -1,8 +1,8 @@
 <script lang="ts">
   import { lang, t } from "../lib/i18n.svelte";
-  // Grafico temporale (§6.5): uPlot, area impilata con un layer per link
-  // nei rispettivi colori più la linea del totale in sovrimpressione.
-  // Finestra visibile 60s (default) / 300s, buffer 300s.
+  // Time-series chart (§6.5): uPlot stacked area, with one layer per link
+  // in its colour and the total line overlaid. Visible window: 60 s (default)
+  // or 300 s, with a 300 s buffer.
 
   import uPlot from "uplot";
   import "uplot/dist/uPlot.min.css";
@@ -73,7 +73,7 @@
           points: { show: false },
         })),
         {
-          label: t("Totale"),
+          label: t("Total"),
           stroke: "var(--text)",
           width: 1.5,
           points: { show: false },
@@ -95,10 +95,10 @@
         containerEl,
       );
     } else {
-      // Il numero di serie può crescere se compare un nuovo link: uPlot
-      // non supporta aggiungere serie a caldo, quindi in quel caso si
-      // ricrea il plot da zero (raro: succede solo al primo rilevamento
-      // di un link nuovo, non a ogni campione).
+      // The number of series can grow when a new link appears. uPlot does
+      // not support adding series dynamically, so recreate the plot in that
+      // case. This is rare: it happens only when a new link is first detected,
+      // not on every sample.
       if (plot.series.length !== data.length) {
         plot.destroy();
         plot = null;

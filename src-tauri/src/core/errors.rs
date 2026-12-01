@@ -2,7 +2,7 @@ use std::fmt;
 
 /// Errore comune per il layer di rete/discovery. Distingue esplicitamente
 /// i fallimenti Win32 (codice + nome funzione) dagli errori io/wmi generici
-/// perché il messaggio deve restare diagnosticabile da `omni-route doctor`.
+/// because the message must remain useful for diagnostics in `omni-route doctor`.
 #[derive(Debug)]
 pub enum OmniRouteError {
     Win32 { function: &'static str, code: u32 },
@@ -22,13 +22,13 @@ pub enum OmniRouteError {
     /// Fallimento di trasporto (connessione, handshake, invio/ricezione a
     /// livello TCP): a differenza di `Http`, che segnala una decisione di
     /// protocollo (status inatteso, ETag divergente — mai da riprovare
-    /// ciecamente), questi sono transitori per natura e il chiamante può
+    /// blindly); these are transient by nature, and the caller can
     /// ritentare (§4.7 della spec: "Timeout / connection reset → segmento
     /// in coda").
     Transport(String),
     /// Download interrotto dall'utente (pulsante Annulla, §6.2 della UI):
-    /// non è un fallimento, va mostrato/loggato diversamente da un errore
-    /// vero.
+    /// is not a failure and should be displayed/logged differently from a
+    /// real error.
     Cancelled,
 }
 

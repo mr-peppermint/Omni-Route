@@ -148,7 +148,7 @@ async fn start_download(
                 DownloadRunState::Running | DownloadRunState::Verifying
             );
             if busy {
-                return Err("Un download è già in corso.".into());
+                return Err("A download is already in progress.".into());
             }
         }
     }

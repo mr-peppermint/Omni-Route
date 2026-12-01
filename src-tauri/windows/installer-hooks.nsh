@@ -29,13 +29,12 @@
     Abort
   ${EndIf}
 
-  ; Per impostazione predefinita Windows "riduce al minimo le connessioni
-  ; simultanee": quando si collega l'Ethernet stacca il Wi-Fi (evento WLAN
-  ; 8003, "criterio che ha disabilitato la connessione automatica"). Omni-Route
-  ; ha bisogno di tutte le connessioni attive insieme, quindi le consente.
-  ; Il valore precedente viene salvato una sola volta e ripristinato alla
-  ; disinstallazione.
-  DetailPrint "Consento a Windows di restare connesso a più reti insieme"
+  ; By default, Windows "minimizes simultaneous connections": connecting
+  ; Ethernet disconnects Wi-Fi (WLAN event 8003, "policy disabled automatic
+  ; connection"). Omni-Route needs all connections active at the same time,
+  ; so it allows them. The previous value is saved once and restored on
+  ; uninstall.
+  DetailPrint "Allow Windows to stay connected to multiple networks"
   SetRegView 64
   ClearErrors
   ReadRegStr $2 HKLM "Software\Omni-Route" "WcmMinimizeConnectionsPrevious"

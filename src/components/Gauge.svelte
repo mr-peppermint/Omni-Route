@@ -173,13 +173,13 @@
   role="img"
   aria-label={hasActiveLinks
     ? showingTest
-      ? t("Velocità testata {total}", { total: formatMbps(displayTotal) })
-      : t("Velocità totale {total}, media {avg}, {gain}", {
+      ? t("Tested speed {total}", { total: formatMbps(displayTotal) })
+      : t("Total speed {total}, average {avg}, {gain}", {
           total: formatMbps(displayTotal),
           avg: formatMbps(displayAverage),
           gain: formatGainFactor(gainFactor),
         })
-    : t("Nessuna connessione attiva")}
+    : t("No active connection")}
   class:paused={!hasActiveLinks}
 >
   <!-- Base semicircle track -->
@@ -292,13 +292,13 @@
     {hasActiveLinks ? parts.value : "—"}
   </text>
   <text x={CX} y={CY - 7} text-anchor="middle" class="center-unit">
-    {hasActiveLinks ? parts.unit : t("Nessuna connessione")}
+    {hasActiveLinks ? parts.unit : t("No connection")}
   </text>
   {#if hasActiveLinks}
     <text x={CX} y={CY + 18} text-anchor="middle" class="center-meta">
       {showingTest
-        ? t("Speed test · max 10 MB per link")
-        : t("{name} · media {avg}", {
+        ? t("Speed test · up to 10 MB per link")
+        : t("{name} · avg {avg}", {
             name: singleLinkName ?? formatGainFactor(gainFactor),
             avg: avgLabel(displayAverage),
           })}

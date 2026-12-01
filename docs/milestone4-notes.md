@@ -1,227 +1,208 @@
-# Note — Milestone 4 (multi-link: work-stealing, tail-splitting, AIMD)
+# Notes — Milestone 4 (multi-link: work-stealing, tail-splitting, AIMD)
 
-## CORREZIONE (2026-08-21): il WSAEFAULT NON era ambientale
+## CORRECTION (2026-08-21): WSAEFAULT WAS NOT ENVIRONMENTAL
 
-Le sezioni sotto ("Falso allarme, non un bug", occorrenze del blocco
-loopback) concludevano che il `WSAEFAULT` osservato testando con
-hardware reale fosse transitorio/ambientale. **Era sbagliato.**
+The sections below ("False alarm, not a bug" and the loopback-blocker
+occurrences) concluded that the `WSAEFAULT` seen during tests with real
+hardware was transient/environmental. **That was wrong.**
 
-Root cause vero, trovato il 21/08 testando di nuovo con un download
-reale da 10GB scelto dall'utente: `main.rs`/`cli.rs` sceglievano
-`local_ip` con `c.ips.first()` — e per il link Wi-Fi reale, il primo
-IP nella lista di Windows è l'IPv6 **link-local** (`fe80::...`), non
-l'IPv4 pubblico. Un indirizzo link-local non è instradabile su
-internet: bindarci sopra una connessione verso un host reale fallisce,
-con un errore basso livello poco leggibile (`WSAEFAULT`) invece che un
-fallimento pulito — e sembra "intermittente" perché l'esito dipende da
-quale famiglia (IPv4/IPv6) il resolver DNS restituisce quel momento
-per l'host di destinazione, che varia.
+The real root cause was found on 21 August while retesting with a real 10 GB
+download chosen by the user: `main.rs`/`cli.rs` selected `local_ip` with
+`c.ips.first()` — and for the real Wi-Fi link, the first IP in Windows'
+list was the IPv6 **link-local** address (`fe80::...`), not the public IPv4
+address. A link-local address is not routable on the Internet: binding a
+connection to it and connecting to a real host fails with the hard-to-read
+low-level error `WSAEFAULT` instead of a clean failure. It appeared
+"intermittent" because the outcome depended on which address family (IPv4 or
+IPv6) the DNS resolver returned for the destination host at that moment.
 
-Due fix, entrambi con TDD, in `network::discovery::preferred_local_ip`
-(sceglie IPv4 globale, poi IPv6 globale, mai link-local — sostituisce
-`ips.first()` ovunque) e `network::connector::pick_matching_family`
-(anche scegliendo l'IP giusto, il resolver può restituire un indirizzo
-di famiglia diversa da quella del link: va scartato, non usato alla
-cieca). **Verificato con lo stesso identico scenario che falliva**:
-download reale da 10GB, stesso link Wi-Fi, byte reali scritti su
-disco entro 30s invece di WSAEFAULT ripetuti.
+Two fixes, both with TDD: `network::discovery::preferred_local_ip` (chooses
+global IPv4, then global IPv6, never link-local — replacing `ips.first()`
+everywhere) and `network::connector::pick_matching_family` (even with the
+correct local IP, the resolver may return an address from a different family
+than the link; discard it instead of using it blindly). **Verified with the
+same failing scenario**: a real 10 GB download on the same Wi-Fi link wrote
+real bytes to disk within 30 seconds instead of repeatedly returning
+WSAEFAULT.
 
-Le sezioni sotto restano come promemoria di *come* si è arrivati alla
-diagnosi sbagliata la prima volta (utile: la tecnica di isolare con
-test manuali `#[ignore]` era comunque corretta, la conclusione tratta
-da quei risultati era incompleta — un singolo tentativo isolato con
-`local_ip` **hardcoded manualmente all'IPv4 corretto** nel test non
-esercitava affatto il bug, che vive nella selezione automatica).
+The sections below remain as a record of *how* the initial diagnosis went
+wrong (still useful: isolating with manual `#[ignore]` tests was correct, but
+the conclusion drawn from them was incomplete — a single isolated test using
+a manually **hardcoded correct IPv4 address** never exercised the bug, which
+was in automatic address selection).
 
-## Stato al 2026-08-20 (sessione overnight)
+## Status on 2026-08-20 (overnight session)
 
-Prima chiusa la coda aperta di Milestone 3 (vedi `milestone3-notes.md`):
-`http_client.rs` mappava connect/handshake/send falliti su
-`OmniRouteError::Http` (mai ritentabile). Ora usano `Transport`, e
-`resumable::download_ranged_resumable` ritenta fino a 3 volte solo su
-`Transport` via `http_client::send_once_with_retry`. 64/64 test verdi
-subito dopo, incluso il crash-injection che era flaky. M3 è chiusa.
+First closed the outstanding Milestone 3 issue (see `milestone3-notes.md`):
+`http_client.rs` mapped failed connects/handshakes/sends to
+`OmniRouteError::Http` (never retryable). They now use `Transport`, and
+`resumable::download_ranged_resumable` retries up to 3 times only on
+`Transport`, through `http_client::send_once_with_retry`. All 64 tests passed
+immediately afterward, including the previously flaky crash injection. M3 is
+complete.
 
-### Moduli nuovi di Milestone 4, tutti con test TDD
+### New Milestone 4 modules, all covered by TDD tests
 
-- **`download/chunk.rs`**: `segment_size_bytes(ewma_bps, rtt)`, formula
-  clamp target_time/BDP/64MiB di §4.4. 6 test.
-- **`download/concurrency.rs`**: `AimdController`, 4→16 connessioni per
-  link, dimezza su errori/429/503/regressione goodput, isteresi al
-  plateau. 10 test. **Non ancora cablato** al ciclo di vita del worker
-  pool: il retuning è calcolabile ma nessuno lo chiama in corsa.
-- **`download/scheduler.rs`**: `Scheduler`, coda condivisa di segmenti,
+- **`download/chunk.rs`**: `segment_size_bytes(ewma_bps, rtt)`, the §4.4
+  clamp formula using target time/BDP/64 MiB. 6 tests.
+- **`download/concurrency.rs`**: `AimdController`, 4→16 connections per
+  link, halves the count on errors/429/503/goodput regression, with
+  hysteresis at the plateau. 10 tests. **Not yet connected** to the worker
+  pool lifecycle: retuning can be calculated, but nothing calls it during a
+  download.
+- **`download/scheduler.rs`**: `Scheduler`, shared segment queue,
   `lease_next`/`release_lease`/`complete`/`report_progress`,
-  `try_steal_tail` (tronca atomicamente il lease del segmento col
-  maggior residuo, assegna la seconda metà al worker idle — nessun
-  buco, nessuna sovrapposizione, verificato esplicitamente nei test).
-  13 test, tutta logica pura in memoria.
-- **`network/socket_bind.rs`**: `bind_tcp_socket_to_interface`, condivide
-  `IP_UNICAST_IF` con la variante UDP di Milestone 1.
+  `try_steal_tail` (atomically truncates the lease with the most remaining
+  bytes and assigns the second half to an idle worker — no gaps or overlap,
+  explicitly verified in tests). 13 tests; all logic is pure in-memory.
+- **`network/socket_bind.rs`**: `bind_tcp_socket_to_interface`, sharing
+  `IP_UNICAST_IF` with the Milestone 1 UDP variant.
 - **`network/connector.rs`**: `LinkConnector::{Bound,Plain}`. `Bound`
-  apre TCP bindato al link via `spawn_blocking` (il connect di socket2
-  è bloccante). `Plain` usa la route di default — è quello che i test
-  usano per impersonare più "link" sullo stesso host locale. **`Bound`
-  non è testabile in automatico in questo ambiente**: serve hardware
-  multi-NIC reale, stesso vincolo già affrontato in Milestone 1
-  (validato allora a mano con `cargo run -- doctor`). Da rifare a mano
-  con USB tethering/hotspot reali prima di considerare il binding
-  realmente provato per M4.
-- **`storage/state_db.rs`**: `create_download_with_segments`,
-  `list_chunks`, `insert_chunk`, `update_chunk_end`, `set_chunk_state`
-  — persistenza N-chunk-per-download richiesta dallo scheduler.
-- **`download/worker.rs`**: `run_worker`, ciclo per-link: lease o
-  tail-steal, GET Range con retry via `send_via_connector_with_retry`,
-  barriera di durabilità (fsync + DB) a fine segmento,
-  `scheduler.report_progress`+`complete`. Su fallimento di trasporto
-  dopo i retry: segmento rimesso in coda (`release_lease` +
-  `set_chunk_state('free')`), non abort del download intero (§4.7). Su
-  status inatteso o ETag divergente: il worker (cioè quel link) esce
-  con errore, gli altri continuano.
-- **`download/orchestrator.rs`**: `multi_link_download()` — probe,
-  crea `Scheduler` + righe DB multi-segmento, spawna N worker per link
-  (`LinkSpec.connections`, bootstrap fisso a 4 se non specificato
-  altrove — non ancora, vedi sotto), attende tutti, verifica SHA-256.
+  opens TCP bound to the link using `spawn_blocking` (socket2's connect is
+  blocking). `Plain` uses the default route — tests use it to simulate
+  multiple "links" on the same local host. **`Bound` cannot be tested
+  automatically in this environment**: it requires real multi-NIC hardware,
+  the same constraint encountered in Milestone 1 (then validated manually
+  with `cargo run -- doctor`). Repeat manually with real USB tethering or a
+  hotspot before considering M4 binding fully tested.
+- **`storage/state_db.rs`**: `create_download_with_segments`, `list_chunks`,
+  `insert_chunk`, `update_chunk_end`, `set_chunk_state` — N-chunk-per-download
+  persistence required by the scheduler.
+- **`download/worker.rs`**: `run_worker`, per-link loop: lease or tail-steal,
+  GET Range with retry through `send_via_connector_with_retry`, durability
+  barrier (fsync + DB) at segment end, then `scheduler.report_progress` +
+  `complete`. After transport retries fail, the segment is requeued
+  (`release_lease` + `set_chunk_state('free')`) instead of aborting the whole
+  download (§4.7). On an unexpected status or mismatched ETag, that worker
+  (the link) exits with an error while the others continue.
+- **`download/orchestrator.rs`**: `multi_link_download()` — probes, creates
+  a `Scheduler` and multi-segment DB rows, spawns N workers per link
+  (`LinkSpec.connections`, fixed bootstrap at 4 if not specified elsewhere
+  — not yet; see below), waits for all, and verifies SHA-256.
 
-### Verificato end-to-end
+### Verified end to end
 
 Test `two_links_download_the_same_file_concurrently_and_produce_correct_hash`:
-2 link × 2 connessioni = 4 worker, body 15 MB (> soglia bootstrap di
-10 MB, quindi almeno 2 segmenti reali, non uno solo preso dal primo
-worker), tutti via `LinkConnector::Plain` verso lo stesso server di
-test locale. Hash finale corretto, contesa reale sulla coda condivisa.
-104/104 test verdi nell'intero progetto dopo l'aggiunta.
+2 links × 2 connections = 4 workers, 15 MB body (above the 10 MB bootstrap
+threshold, so at least 2 real segments, not just one taken by the first
+worker), all using `LinkConnector::Plain` to the same local test server.
+Final hash is correct, with real contention on the shared queue. All 104
+project tests passed after the addition.
 
-## Blocco ambientale, occorrenza più lunga (fine sessione)
+## Environmental blocker, longest occurrence (end of session)
 
-Verso la fine della sessione il blocco è ricomparso una quarta volta e
-stavolta **non si è auto-risolto entro ~20 minuti** (le tre volte
-precedenti si erano risolte da sole in pochi minuti). Confermato
-ancora una volta con lo stesso test nativo `HttpListener` in
-PowerShell puro (`GetContextAsync().Wait(6000)` mai completato) —
-100% indipendente dal codice del progetto. La suite `cargo test`
-completa era rimasta bloccata (CPU del processo ferma, zero
-avanzamento per 5 minuti pieni), diverso dai casi precedenti dove
-falliva rapidamente per timeout; qui `resumable::crash_injection_...`
-da solo continua a fallire deterministicamente all'iterazione 0 con lo
-stesso `timeout di connessione`.
+Near the end of the session, the blocker returned for the fourth time and
+this time **did not resolve itself within about 20 minutes** (the previous
+three occurrences had cleared within minutes). It was confirmed again with
+the same native `HttpListener` test in plain PowerShell
+(`GetContextAsync().Wait(6000)` never completed) — fully independent of
+project code. The full `cargo test` suite remained stuck (process CPU idle,
+no progress for a full 5 minutes), unlike earlier cases that timed out
+quickly; `resumable::crash_injection_...` by itself now fails deterministically
+at iteration 0 with the same connection timeout.
 
-**Non è una regressione del codice di stanotte**: tutti i 107 test
-automatici + le verifiche manuali con hardware reale erano già passati
-prima che questo blocco ricomparisse. **Prossima sessione**: prima di
-toccare codice, rilanciare `cargo test --quiet` (o solo
-`download::resumable::` per un check rapido) — se ancora rosso con lo
-stesso pattern, ripetere la verifica nativa PowerShell sopra prima di
-sospettare un bug reale.
+**This is not a regression from tonight's code**: all 107 automated tests
+and manual real-hardware checks had already passed before this blocker
+returned. **Next session**: before touching code, rerun `cargo test --quiet`
+(or only `download::resumable::` for a quick check). If it fails with the same
+pattern, repeat the native PowerShell verification above before suspecting a
+real bug.
 
-## Blocco ambientale ricomparso (stesso di Milestone 3, non un bug)
+## Environmental blocker returned (same as Milestone 3, not a bug)
 
-A metà sessione il blocco `accept()` su loopback documentato in
-`milestone3-notes.md` è ricomparso (stessi sintomi: timeout ~10s sulla
-connect, confermato indipendente dal codice con un test nativo
-`System.Net.HttpListener` in PowerShell puro che si blocca
-identicamente). **Si è risolto da solo** dopo qualche minuto, come
-l'altra volta — non è mai stato necessario alcun intervento. Se in una
-sessione futura i test `download::*`/`network::connector::*` timeout
-tutti insieme con lo stesso pattern, prima di sospettare un bug
-verificare con un test nativo PowerShell (`HttpListener` +
-`Invoke-WebRequest`, vedi `milestone3-notes.md` per lo script) e
-aspettare: finora si è sempre risolto senza intervento entro la
-sessione.
+Mid-session, the loopback `accept()` blocker documented in
+`milestone3-notes.md` returned (same symptoms: about 10-second connect
+timeout, confirmed code-independent by a native `System.Net.HttpListener`
+test in plain PowerShell, which hung identically). **It resolved itself**
+after a few minutes, as before — no intervention was needed. In a future
+session, if `download::*`/`network::connector::*` tests all time out with
+the same pattern, first check with a native PowerShell test (`HttpListener`+
+`Invoke-WebRequest`; see `milestone3-notes.md` for the script) and wait: so
+far it has always cleared without intervention during the session.
 
-## Semplificazioni note, non bug — prossimi passi in ordine di priorità
+## Known simplifications, not bugs — next steps in priority order
 
-1. **AIMD non cablato al worker pool**: `concurrency.rs` esiste ed è
-   testato, ma nessuno lo chiama durante il download. Il numero di
-   connessioni per link è fisso per tutta la durata
-   (`LinkSpec.connections`, deciso a monte). Cablarlo richiede un
-   sampler periodico (10s, §4.4) che legga goodput/RTT/err_rate per
-   link e possa far salire/scendere il numero di worker attivi — non
-   banale con l'attuale modello "un `tokio::spawn` per connessione", va
-   deciso se un pool dinamico o un semaforo per link.
-2. **Nessun resume da riavvio multi-segmento**: `multi_link_download`
-   crea sempre un nuovo `download`. Il resume single-link
-   (`resumable_download`, M3) resta la via valida per riprendere un
-   download interrotto; unificare i due percorsi (rivalidazione ETag
-   per-segmento su riavvio) è lavoro a parte.
-3. **DNS non pinnato per link** (`resolver.rs` di §5 non esiste):
-   `connector.rs` usa il resolver di sistema condiviso. Corretto nella
-   stragrande maggioranza dei casi, non per anycast/split-horizon.
-4. **Hot-plug assente** (`link_monitor.rs` di §5 non esiste): nessuna
-   gestione di link che spariscono/ricompaiono a metà download (§4.7
-   "Interfaccia scomparsa", §4.8). Se un link fisico cade a metà
-   worker, il worker fallisce con `Transport` dopo i retry e il
-   segmento torna in coda — gli altri link lo riprendono, quindi il
-   download **completa comunque**, ma non c'è rilevamento attivo né
-   riconnessione automatica del link caduto.
-5. **Circuit breaker assente**: un link che fallisce ripetutamente non
-   viene mai escluso/riprovato con probe leggeri a intervalli
-   crescenti (§4.4) — continua a essere riprovato allo stesso ritmo
-   degli altri.
-6. **CLI/IPC non cablati**: `cli.rs` chiama ancora solo
-   `download_to_file` (Milestone 2) — né `resumable_download` (M3) né
-   `multi_link_download` (M4) sono raggiungibili da fuori i test. Non
-   è un'anomalia: nemmeno M3 lo era prima d'ora. Cablare M4 alla CLI
-   richiede `network::discovery` per ottenere `LinkCandidate` reali e
-   costruire `LinkConnector::Bound` da essi — a quel punto la
-   validazione con hardware reale (USB/hotspot) diventa finalmente
-   possibile, come già fatto per `doctor` in Milestone 1.
+1. **AIMD is not connected to the worker pool**: `concurrency.rs` exists and
+   is tested, but nothing calls it during a download. The number of
+   connections per link stays fixed for the whole run (`LinkSpec.connections`,
+   decided upstream). Wiring it requires a periodic sampler (10s, §4.4) to
+   read goodput/RTT/error rate per link and increase/decrease active workers.
+   This is not trivial with the current "one `tokio::spawn` per connection"
+   model; decide between a dynamic pool and a per-link semaphore.
+2. **No resume after restart for multi-segment downloads**:
+   `multi_link_download` always creates a new download. Single-link resume
+   (`resumable_download`, M3) remains the supported path for resuming an
+   interrupted download. Unifying the paths (revalidating ETag per segment
+   after restart) is separate work.
+3. **DNS is not pinned per link** (`resolver.rs` from §5 does not exist):
+   `connector.rs` uses the shared system resolver. Correct in the vast
+   majority of cases, but not for anycast/split-horizon.
+4. **No hot-plug support** (`link_monitor.rs` from §5 does not exist): no
+   handling of links disappearing/reappearing mid-download (§4.7 "Interface
+   disappeared", §4.8). If a physical link drops mid-worker, the worker
+   fails with `Transport` after retries and the segment is requeued; other
+   links resume it, so the download **still completes**, but there is no
+   active detection or automatic reconnection of the dropped link.
+5. **No circuit breaker**: a repeatedly failing link is never excluded or
+   retried with lightweight probes at increasing intervals (§4.4); it keeps
+   being retried at the same rate as the others.
+6. **CLI/IPC not wired up**: `cli.rs` still only calls `download_to_file`
+   (Milestone 2) — neither `resumable_download` (M3) nor
+   `multi_link_download` (M4) can be reached outside tests. This is not an
+   anomaly; M3 was not wired up before now either. Connecting M4 to the CLI
+   requires `network::discovery` to obtain real `LinkCandidate` values and
+   build `LinkConnector::Bound` from them. That would finally allow real
+   hardware validation (USB/hotspot), as already done for `doctor` in M1.
 
-**Aggiornamento — punto (6) fatto nella stessa sessione, non solo
-consigliato**: `omni-route download-multi <URL>` cablato (`cli.rs` +
-dispatch in `main.rs`), usa `doctor::collect_validated_candidates()`
-(nuova: come `collect_report` ma ritorna anche i `LinkCandidate` con
-`IpAddr` reali, persi nella serializzazione JSON di `DoctorReport`) e
-costruisce `LinkConnector::Bound` solo per i link validati.
+**Update — item (6) completed in this session, not just recommended**:
+`omni-route download-multi <URL>` is wired up (`cli.rs` + dispatch in
+`main.rs`), uses `doctor::collect_validated_candidates()` (new: like
+`collect_report` but also returns the real `LinkCandidate` values with
+`IpAddr`, which are lost in `DoctorReport` JSON serialization), and creates
+`LinkConnector::Bound` only for validated links.
 
-**Validato con hardware reale** (unico link disponibile in questo
-ambiente: Wi-Fi `mac:xx:xx:xx:xx:xx:xx`, if_index 10,
-`192.168.x.x`): `download-multi` ha rilevato il link, validato il
-binding, aperto connessioni TCP reali bindate con `IP_UNICAST_IF`
-verso `ash-speed.hetzner.com`, e scaricato segmenti reali con
-successo — fino a incontrare un **429 vero** dal server (rate limit
-dopo troppe connessioni concorrenti in rapida successione).
+**Validated on real hardware** (only one link available in this environment:
+Wi-Fi `mac:xx:xx:xx:xx:xx:xx`, if_index 10, `192.168.x.x`):
+`download-multi` detected the link, validated the binding, opened real TCP
+connections bound with `IP_UNICAST_IF` to `ash-speed.hetzner.com`, and
+successfully downloaded real segments — until it received a **real 429**
+from the server (rate limit after too many concurrent connections in rapid
+succession).
 
-**Bug reale trovato e fixato testando con hardware vero** (mai
-sarebbe emerso solo con `LinkConnector::Plain` su loopback):
-`worker.rs` trattava qualunque status ≠ 206 come errore fatale,
-compreso 429/503 — abortiva l'intero download invece di rispettare
-`Retry-After` e rimettere il segmento in coda (§4.7). Fixato con TDD
-(`test_server::Scenario::RateLimitedThenRangeSupported`, nuovo).
-Insieme: backoff esponenziale con full jitter (`0,5s × 2^n`, cap 60s,
-`http_client::full_jitter_backoff`) al posto del fisso 200ms nei due
-retry loop di trasporto, come richiesto da §4.7 ma non ancora fatto
-prima.
+**Real bug found and fixed on real hardware** (would never have appeared
+with `LinkConnector::Plain` on loopback): `worker.rs` treated every status
+other than 206 as fatal, including 429/503 — aborting the entire download
+instead of honoring `Retry-After` and requeueing the segment (§4.7). Fixed
+with TDD (`test_server::Scenario::RateLimitedThenRangeSupported`, newly
+added). Also replaced fixed 200 ms delays in both transport retry loops with
+exponential backoff and full jitter (`0.5s × 2^n`, capped at 60s,
+`http_client::full_jitter_backoff`), as required by §4.7 but not implemented
+before.
 
-**Falso allarme, non un bug**: durante il primo tentativo di download
-reale, i worker hanno fallito ripetutamente con `WSAEFAULT (os error
-10014)` su `connect_timeout` — sembrava un bug serio (nessun byte
-scritto su disco dopo 15 minuti, nessuna connessione TCP attiva,
-processo silenziosamente bloccato). Diagnosticato a fondo con test
-manuali isolati (`network::connector::tests::debug_*`, `#[ignore]`):
-connect singolo, 20 connect sequenziali, 4 connect concorrenti — tutti
-riusciti perfettamente. Il retry immediatamente successivo dello
-STESSO path reale (`orchestrator::tests::
-debug_real_multi_link_download_against_hetzner`) è andato a segno,
-arrivando fino al 429 reale sopra. Conclusione: transitorio/ambientale
-(terzo caso della sessione con lo stesso pattern del blocco loopback
-di Milestone 3, che si era già auto-risolto due volte stanotte), non
-un bug di codice — probabile effetto collaterale del burst di
-centinaia di connect() falliti rapidissimi nel run precedente. **Se
-ricompare**: non modificare `connector.rs` a caldo, prima riprovare
-con i test `#[ignore]` isolati per confermare che sia ambientale come
-le altre due volte.
+**False alarm, not a bug**: during the first real download attempt, workers
+repeatedly failed with `WSAEFAULT (os error 10014)` on `connect_timeout` —
+it looked serious (no bytes written to disk after 15 minutes, no active TCP
+connection, process silently stuck). Thoroughly diagnosed with isolated
+manual tests (`network::connector::tests::debug_*`, `#[ignore]`): one
+connect, 20 sequential connects, and 4 concurrent connects all succeeded.
+The immediate retry of the SAME real path
+(`orchestrator::tests::debug_real_multi_link_download_against_hetzner`)
+succeeded and reached the real 429 above. Conclusion at the time:
+transient/environmental (third occurrence that session of the same pattern
+as the Milestone 3 loopback blocker, which had already self-resolved twice
+that night), not a code bug — likely a side effect of hundreds of rapid
+failed `connect()` attempts in the previous run. **If it returns**: do not
+edit `connector.rs` immediately; first retry the isolated `#[ignore]` tests
+to confirm that it is environmental as before.
 
-**Gap reale scoperto grazie a questo, non ancora chiuso**: nessun
-limite al numero di volte che un segmento può essere rimesso in coda e
-ritentato — se un fallimento fosse *davvero* permanente (non
-transitorio), il download girerebbe in eterno in silenzio invece di
-fallire con un errore chiaro. Non ha causato il problema di stanotte
-(che si è risolto da solo), ma resta un buco: manca un contatore di
-tentativi totali per segmento con soglia oltre la quale si rinuncia
-con un errore esplicito. Prossimo passo naturale insieme al circuit
-breaker (punto 5 sotto).
+**Real gap found because of this, not yet closed**: there is no limit on how
+many times a segment can be requeued and retried. If a failure were truly
+permanent (not transient), the download would loop silently forever instead
+of returning a clear error. This did not cause tonight's issue (which
+self-resolved), but it remains a gap: each segment needs a total-attempt
+counter and a threshold beyond which it fails explicitly. Natural next step
+along with the circuit breaker (item 5 above).
 
-**Prossimo passo consigliato ora**: (1) AIMD live, poi il contatore di
-tentativi totali + circuit breaker (punto 5) — motivato da un
-problema reale osservato stanotte, non più solo teorico.
+**Recommended next step now**: (1) live AIMD, then total attempts per segment
++ circuit breaker (item 5) — motivated by a real issue observed tonight,
+not only a theoretical one.

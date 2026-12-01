@@ -116,7 +116,7 @@ struct RotatingWriter(Arc<Mutex<RotatingFile>>);
 
 impl Write for RotatingWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        // Un panic mentre il lock è preso non deve azzittire il log per sempre.
+        // A panic while holding the lock must not silence logging forever.
         let mut file = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         file.write_all(buf)?;
         Ok(buf.len())

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { lang, t } from "../lib/i18n.svelte";
-  // Pannello di dettaglio di un link (§6.4): throughput medio/massimo,
-  // errori, retry, colore, Rinomina/Cambia colore. È qui che vive il
-  // gergo tecnico, non nella riga compatta.
+  // Link details panel (§6.4): average/peak throughput, errors, retries,
+  // colour, rename, and change colour. Technical terms belong here rather
+  // than in the compact row.
 
   import type { LinkStats } from "../lib/ipc";
   import { renameLink, setLinkColor, forgetLink } from "../lib/ipc";
@@ -39,7 +39,7 @@
     onkeydown={(e) => e.stopPropagation()}
     role="dialog"
     tabindex="-1"
-    aria-label={t("Dettaglio {name}", { name: link.name })}
+    aria-label={t("Details: {name}", { name: link.name })}
   >
     <div class="header">
       <span class="dot" style="--dot-color: {link.color}"></span>
@@ -52,7 +52,7 @@
       {:else}
         <button type="button" class="name-btn" onclick={() => (renaming = true)}>{link.name}</button>
       {/if}
-      <button type="button" class="close" onclick={onClose} aria-label={t("Chiudi")}><Icon name="close" size={17} /></button>
+      <button type="button" class="close" onclick={onClose} aria-label={t("Close")}><Icon name="close" size={17} /></button>
     </div>
 
     <div class="colors">
@@ -63,43 +63,43 @@
           class:active={c.toLowerCase() === link.color.toLowerCase()}
           style="--swatch-color: {c}"
           onclick={() => pickColor(c)}
-          aria-label={t("Colore {c}", { c })}
+          aria-label={t("Colour {c}", { c })}
         ></button>
       {/each}
     </div>
 
     <dl>
-      <dt>{t("Velocità attuale")}</dt>
+      <dt>{t("Current speed")}</dt>
       <dd>{formatMbps(link.mbps)}</dd>
-      <dt>{t("Media 10 s")}</dt>
+      <dt>{t("10 s average")}</dt>
       <dd>{formatMbps(link.avgMbps)}</dd>
-      <dt>{t("Picco sessione")}</dt>
+      <dt>{t("Session peak")}</dt>
       <dd>{formatMbps(link.peakMbps)}</dd>
       {#if link.speedTestPending}
-        <dt>{t("Ultimo speed test")}</dt>
-        <dd>{t("Test velocità in corso…")}</dd>
+        <dt>{t("Last speed test")}</dt>
+        <dd>{t("Running speed test…")}</dd>
       {:else if link.speedTestMbps != null}
-        <dt>{t("Ultimo speed test")}</dt>
+        <dt>{t("Last speed test")}</dt>
         <dd>{formatMbps(link.speedTestMbps)}</dd>
       {:else if link.speedTestAttempted}
-        <dt>{t("Ultimo speed test")}</dt>
-        <dd>{t("Test velocità non disponibile")}</dd>
+        <dt>{t("Last speed test")}</dt>
+        <dd>{t("Speed test unavailable")}</dd>
       {/if}
       {#if link.rttMs != null}
         <dt>RTT</dt>
         <dd>{formatRtt(link.rttMs)}</dd>
       {/if}
-      <dt>{t("Connessioni attive")}</dt>
+      <dt>{t("Active connections")}</dt>
       <dd>{link.connections}</dd>
-      <dt>{t("Errori")}</dt>
+      <dt>{t("Errors")}</dt>
       <dd>{link.errors}</dd>
-      <dt>{t("Traffico totale")}</dt>
+      <dt>{t("Total traffic")}</dt>
       <dd>{formatBytes(link.bytes)}</dd>
-      <dt>{t("Chiave stabile")}</dt>
+      <dt>{t("Stable key")}</dt>
       <dd class="mono">{link.key}</dd>
     </dl>
 
-    <button type="button" class="forget" onclick={onForget}>{t("Dimentica questo link")}</button>
+    <button type="button" class="forget" onclick={onForget}>{t("Forget this link")}</button>
   </div>
 </div>
 

@@ -36,8 +36,8 @@ mod tests {
 
     #[test]
     fn moderate_link_uses_target_time_sizing() {
-        // 100 Mbps, RTT 10 ms: 8*bdp (~1MB) resta sotto il minimo di 1 MiB,
-        // quindi il limite inferiore è il floor fisso, non il BDP.
+        // 100 Mbps, 10 ms RTT: 8*BDP (~1 MB) is below the 1 MiB minimum,
+        // so the lower bound is the fixed floor, not the BDP.
         let size = segment_size_bytes(100_000_000.0, Duration::from_millis(10));
         assert_eq!(size, 50_000_000); // 12.5 MB/s * 4s
     }

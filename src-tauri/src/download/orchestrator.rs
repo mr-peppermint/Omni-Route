@@ -386,7 +386,7 @@ async fn download_single_stream(
             if let Some(bytes) = frame.data_ref() {
                 if bytes.len() as u64 > total.saturating_sub(offset) {
                     return Err(OmniRouteError::Http(
-                        "il server ha inviato più byte della dimensione dichiarata".into(),
+                        "The server sent more bytes than the declared size".into(),
                     ));
                 }
                 writer.write_at(offset, bytes)?;

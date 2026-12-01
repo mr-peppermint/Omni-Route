@@ -20,7 +20,7 @@
       report = await Promise.race([
         doctorReport(),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(t("La diagnostica non ha risposto entro 20 secondi."))), 20_000),
+          setTimeout(() => reject(new Error(t("Diagnostics did not respond within 20 seconds."))), 20_000),
         ),
       ]);
     } catch (e) {
@@ -40,23 +40,23 @@
     onkeydown={(e) => e.stopPropagation()}
     role="dialog"
     tabindex="-1"
-    aria-label={t("Test connessioni")}
+    aria-label={t("Connection test")}
   >
     <div class="header">
-      <span>{t("Test connessioni")}</span>
-      <button type="button" class="close" onclick={onClose} aria-label={t("Chiudi")}>✕</button>
+      <span>{t("Connection test")}</span>
+      <button type="button" class="close" onclick={onClose} aria-label={t("Close")}>✕</button>
     </div>
     {#if running}
-      <p class="muted">{t("Verifica in corso…")}</p>
+      <p class="muted">{t("Checking…")}</p>
     {:else if error}
       <p class="error">{error}</p>
-      <button type="button" class="rerun" onclick={run}>{t("Riprova")}</button>
+      <button type="button" class="rerun" onclick={run}>{t("Retry")}</button>
     {:else if report}
       {#each report.warnings as warning}
         <p class="warning">{t(warning)}</p>
       {/each}
       {#if report.links.length === 0}
-        <p class="muted">{t("Nessun link fisico rilevato.")}</p>
+        <p class="muted">{t("No physical link detected.")}</p>
       {:else}
         <ul>
           {#each report.links as l}
@@ -69,7 +69,7 @@
           {/each}
         </ul>
       {/if}
-      <button type="button" class="rerun" onclick={run}>{t("Ripeti")}</button>
+      <button type="button" class="rerun" onclick={run}>{t("Repeat")}</button>
     {/if}
   </div>
 </div>

@@ -45,7 +45,7 @@ export function formatBytes(bytes: number): string {
 /** "4,58 GB di 10,7 GB" — coppia usata/totale, stesso mockup §6.2. */
 export function formatBytesOf(used: number, total: number | null): string {
   if (total == null) return formatBytes(used);
-  return t("{a} di {b}", { a: formatBytes(used), b: formatBytes(total) });
+  return t("{a} of {b}", { a: formatBytes(used), b: formatBytes(total) });
 }
 
 export function formatRtt(rttMs: number | null): string | null {
@@ -68,5 +68,5 @@ export function formatDuration(totalSeconds: number | null): string | null {
 }
 
 export function formatGainFactor(gainFactor: number): string {
-  return t("{v}× guadagno", { v: numberFormat().format(gainFactor) });
+  return t("{v}× gain", { v: numberFormat().format(gainFactor) });
 }

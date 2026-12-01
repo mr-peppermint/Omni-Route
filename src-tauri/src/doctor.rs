@@ -66,7 +66,7 @@ pub fn collect_report() -> DoctorReport {
             .collect(),
         Err(e) => {
             warnings.push(format!(
-                "Query WMI fallita ({e}), identità USB non disponibile"
+                "WMI query failed ({e}); USB identity is unavailable"
             ));
             HashMap::new()
         }
@@ -77,7 +77,7 @@ pub fn collect_report() -> DoctorReport {
         Ok(statuses) => Some(statuses),
         Err(error) => {
             warnings.push(format!(
-                "Stato Internet NCSI non disponibile ({error}); uso il rilevamento di compatibilità"
+                "NCSI Internet status unavailable ({error}); using compatibility detection"
             ));
             None
         }
@@ -139,7 +139,7 @@ pub fn collect_report() -> DoctorReport {
     // una route predefinita e comparirebbero solo come falsi problemi.
     candidates.retain(|c| gateways_by_index.contains_key(&c.if_index));
     if candidates.is_empty() {
-        warnings.push("Nessuna scheda di rete ha una route verso Internet.".into());
+        warnings.push("No network adapter has a route to the Internet.".into());
         return DoctorReport {
             links: Vec::new(),
             warnings,
@@ -154,7 +154,7 @@ pub fn collect_report() -> DoctorReport {
             let probes = match gateways_by_index.get(&c.if_index) {
                 None => vec![ProbeResult {
                     family: "-".into(),
-                    outcome: "nessun gateway di default".into(),
+                    outcome: "no default gateway".into(),
                     bound_correctly: false,
                 }],
                 Some(gateways) => gateways
@@ -186,14 +186,14 @@ pub fn collect_report() -> DoctorReport {
 /// Come `collect_report`, ma ritorna anche i `LinkCandidate` con gli
 /// `IpAddr` reali (persi nella serializzazione JSON di `DoctorReport`,
 /// pensata per `LinkReport.ips: Vec<String>`) per i soli link il cui
-/// binding è stato validato empiricamente (§4.3: solo questi vanno usati
-/// per un download multi-link reale). Usata dal comando CLI
+/// binding has been empirically validated (§4.3: only these should be used
+/// for a real multi-link download). Used by the CLI command
 /// `download-multi` per costruire `LinkConnector::Bound`.
 pub fn collect_validated_candidates() -> (DoctorReport, Vec<LinkCandidate>) {
     let report = collect_report();
     // Ricostruzione minima invece di una seconda enumerazione completa:
-    // `collect_report` già sa quali `if_index` sono validati (probe con
-    // `bound_correctly`), qui basta rifiltrare gli stessi adapter reali.
+    // `collect_report` already knows which `if_index` values are validated
+    // (probe with `bound_correctly`); just refilter the same real adapters.
     let validated_indexes: std::collections::HashSet<u32> = report
         .links
         .iter()
@@ -286,7 +286,7 @@ fn probe_one(c: &LinkCandidate, gateway: IpAddr, all_indexes: &[u32]) -> ProbeRe
     else {
         return ProbeResult {
             family: family.into(),
-            outcome: "nessun IP locale della stessa famiglia".into(),
+            outcome: "no local IP of the same family".into(),
             bound_correctly: false,
         };
     };
@@ -300,7 +300,7 @@ fn probe_one(c: &LinkCandidate, gateway: IpAddr, all_indexes: &[u32]) -> ProbeRe
     ) {
         Ok(outcome) if outcome.bound_correctly => ProbeResult {
             family: family.into(),
-            outcome: "OK (binding corretto)".into(),
+            outcome: "OK (correct binding)".into(),
             bound_correctly: true,
         },
         Ok(outcome) => ProbeResult {
@@ -340,7 +340,7 @@ mod tests {
                 internet_access: "Internet".into(),
                 probes: vec![ProbeResult {
                     family: "IPv4".into(),
-                    outcome: "OK (binding corretto)".into(),
+                    outcome: "OK (correct binding)".into(),
                     bound_correctly: true,
                 }],
             }],

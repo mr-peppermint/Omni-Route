@@ -271,9 +271,9 @@
     <strong>{label}</strong>
     {#if row}
       <b class="now">{online ? formatMbps(displayed) : "—"}</b>
-      <span>{[detail, online ? (averageLabel ?? t("media {v}", { v: formatMbps(average) })) : ""].filter(Boolean).join(" · ")}</span>
+      <span>{[detail, online ? (averageLabel ?? t("avg {v}", { v: formatMbps(average) })) : ""].filter(Boolean).join(" · ")}</span>
     {:else}
-      <span>{online ? t("Media {v}", { v: formatMbps(average) }) : featured ? t("Nessuna connessione attiva") : t("Connessione memorizzata")}</span>
+      <span>{online ? t("Average {v}", { v: formatMbps(average) }) : featured ? t("No active connection") : t("Remembered connection")}</span>
     {/if}
   </div>
   {@render children?.()}

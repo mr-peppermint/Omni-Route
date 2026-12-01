@@ -16,7 +16,7 @@
       const parsed = new URL(value);
       if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error();
     } catch {
-      error = t("Inserisci un indirizzo HTTP o HTTPS completo.");
+      error = t("Enter a complete HTTP or HTTPS address.");
       return;
     }
 
@@ -42,28 +42,28 @@
   <div class="composer-copy">
     <span class="composer-icon"><Icon name="download" size={19} /></span>
     <div>
-      <p class="eyebrow">{t("Nuovo download multi-link")}</p>
-      <h2>{t("Incolla l’indirizzo diretto del file")}</h2>
-      <p class="helper">{t("Omni-Route distribuirà i segmenti sulle connessioni abilitate.")}</p>
+      <p class="eyebrow">{t("New multi-link download")}</p>
+      <h2>{t("Paste the direct file address")}</h2>
+      <p class="helper">{t("Omni-Route will spread the segments across the enabled connections.")}</p>
     </div>
   </div>
 
   <div class="input-area">
-    <label for="url-input">{t("Indirizzo del file")}</label>
+    <label for="url-input">{t("File address")}</label>
     <div class="row">
       <input
         id="url-input"
         type="url"
         inputmode="url"
         autocomplete="url"
-        placeholder={t("https://esempio.it/file.zip")}
+        placeholder={t("https://example.com/file.zip")}
         bind:value={url}
         onkeydown={onKeydown}
         disabled={submitting}
         aria-describedby={error ? "url-error" : undefined}
       />
       <button class="button primary submit" type="button" onclick={submit} disabled={submitting || !url.trim()}>
-        <Icon name="download" size={16} /> {submitting ? t("Avvio…") : t("Avvia download")}
+        <Icon name="download" size={16} /> {submitting ? t("Starting…") : t("Start download")}
       </button>
     </div>
     {#if error}<p id="url-error" class="error" role="alert">{error}</p>{/if}

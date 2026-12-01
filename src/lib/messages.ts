@@ -25,45 +25,45 @@ const PATTERNS: { test: RegExp; message: FriendlyMessage }[] = [
   {
     test: /atteso 206.*ricevuto 200|risorsa probabilmente cambiata/i,
     message: {
-      text: "Questo sito non permette di dividere il download. Userò una sola connessione: sarà più lento ma il file arriverà corretto.",
+      text: "This site does not allow splitting the download. I will use a single connection: slower, but the file will arrive intact.",
     },
   },
   {
     test: /\b403\b/,
     message: {
-      text: "Il link è scaduto. Copia un link nuovo dal sito: riprenderò da dove eravamo, senza ricominciare.",
+      text: "The link has expired. Copy a fresh link from the site: I will resume where we left off, without starting over.",
     },
   },
   {
     test: /etag divergente/i,
     message: {
-      text: "Una delle connessioni riceve una versione diversa del file. Continuo con le altre per non rovinare il download.",
+      text: "One connection is receiving a different version of the file. I will carry on with the others so the download is not corrupted.",
     },
   },
   {
     test: /\b429\b|\b503\b|too many requests|service unavailable/i,
     message: {
-      text: "Il sito sta limitando i download. Rallento e riprovo automaticamente.",
+      text: "The site is rate-limiting downloads. I will slow down and retry automatically.",
     },
   },
   {
     test: /irraggiungibile dopo troppi tentativi/i,
     message: {
-      text: "Non riesco a scaricare una parte del file su nessuna connessione disponibile.",
-      action: "Riprova",
+      text: "I cannot download part of the file on any available connection.",
+      action: "Retry",
     },
   },
   {
     test: /il file sul sito è cambiato|risorsa cambiata/i,
     message: {
-      text: "Il file sul sito è cambiato da quando avevi iniziato. Ricomincio da capo?",
-      action: "Sì / No",
+      text: "The file on the site has changed since you started. Start over?",
+      action: "Yes / No",
     },
   },
   {
     test: /annullato dall'utente/i,
     message: {
-      text: "Download annullato.",
+      text: "Download cancelled.",
     },
   },
 ];
@@ -90,22 +90,22 @@ export function friendlyMessage(technicalError: string): FriendlyMessage {
  * link che prima era `online`. */
 export function linkDisappearedMessage(linkName: string): FriendlyMessage {
   return {
-    text: t("{name} non è più collegato. Continuo con le altre connessioni, non ho perso niente.", { name: linkName }),
+    text: t("{name} is no longer connected. I am continuing with the other connections; nothing was lost.", { name: linkName }),
   };
 }
 
 export function meteredLinkPromptMessage(linkName: string): FriendlyMessage {
   return {
-    text: t("{name} è a consumo. Vuoi usarla comunque per questo download?", { name: linkName }),
-    action: t("Sì / No / Non chiedere più"),
+    text: t("{name} is metered. Use it anyway for this download?", { name: linkName }),
+    action: t("Yes / No / Don't ask again"),
   };
 }
 
 export function subnetCollisionMessage(): FriendlyMessage {
   return {
     text: t(
-      "Due connessioni usano la stessa rete interna e non riesco a tenerle separate. Prova a scollegare un telefono e attivare invece il suo hotspot Wi-Fi. In alternativa userò solo la connessione più veloce.",
+      "Two connections share the same internal network and I cannot keep them apart. Try unplugging a phone and using its Wi-Fi hotspot instead. Otherwise I will use only the fastest connection.",
     ),
-    action: t("Riprova"),
+    action: t("Retry"),
   };
 }

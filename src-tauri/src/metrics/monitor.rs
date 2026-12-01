@@ -358,7 +358,7 @@ pub fn spawn(
                 let was_online = previously_online.contains(&l.key);
                 let is_online = currently_online.contains(&l.key);
                 if was_online && !is_online {
-                    crate::core::events::push("warn", format!("{} non è più collegato", l.name));
+                    crate::core::events::push("warn", format!("{} is no longer connected", l.name));
                 } else if !was_online && is_online && !previously_online.is_empty() {
                     // `previously_online.is_empty()` esclude il primissimo
                     // giro dopo l'avvio dell'app: altrimenti ogni link già
@@ -386,7 +386,7 @@ pub fn spawn(
                     let _ = app
                         .notification()
                         .builder()
-                        .title("Download completato")
+                        .title("Download complete")
                         .body(&d.name)
                         .show();
                 }
@@ -395,10 +395,10 @@ pub fn spawn(
                 previous_download_state = None;
             }
 
-            // Tray: velocità corrente nel tooltip (§6.8).
+            // Tray: show the current speed in the tooltip (§6.8).
             if let Some(tray) = app.tray_by_id("main-tray") {
                 let tooltip = if total_mbps > 0.1 {
-                    format!("Omni-Route — {total_mbps:.1} Mbps · media {total_avg_mbps:.1}")
+                    format!("Omni-Route — {total_mbps:.1} Mbps · average {total_avg_mbps:.1}")
                 } else {
                     "Omni-Route".to_string()
                 };

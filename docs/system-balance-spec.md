@@ -1,101 +1,102 @@
-# Omni-Route 1.0 — Specifica “Bilanciamento di sistema”
+# Omni-Route 1.0 — System Balancing Specification
 
-Data: 22 agosto 2026
-Stato: implementata e verificata
+Date: August 22, 2026  
+Status: Implemented and verified
 
-## 1. Esperienza utente
+## 1. User experience
 
-La schermata principale espone una sola scelta primaria: **Bilanciamento di sistema**. Dopo l'installazione il servizio è pronto ma il tunnel si attiva solo quando l'utente abilita lo switch. La scelta persiste.
+The main screen presents one primary choice: **System balancing**. After installation, the service is ready, but the tunnel is enabled only when the user turns on the switch. This choice persists.
 
-Quando attivo:
+When enabled:
 
-- tutto il traffico IPv4 TCP e UDP di Windows passa dall'adattatore virtuale Omni-Route;
-- ogni nuovo flusso viene assegnato automaticamente a un link abilitato e sano;
-- collegamenti aggiunti o rimossi sono rilevati entro due secondi;
-- i flussi già attivi restano sul proprio link finché possibile; se il link sparisce, il flusso termina in modo pulito e l'applicazione originaria può riconnettersi su un altro link;
-- la UI mostra stato del servizio, traffico combinato istantaneo e medio, traffico per link, flussi attivi e ultimo errore;
-- il download URL integrato resta disponibile come acceleratore per singoli file divisibili.
+- All Windows IPv4 TCP and UDP traffic passes through the Omni-Route virtual adapter.
+- Each new flow is assigned automatically to an enabled, healthy link.
+- Added or removed connections are detected within two seconds.
+- Existing flows stay on their assigned link as long as possible. If the link disappears, the flow closes cleanly and the originating application can reconnect through another link.
+- The UI shows service status, current and average combined traffic, traffic per link, active flows, and the latest error.
+- The built-in URL downloader remains available as an accelerator for individual files that support splitting.
 
-## 2. Modello di rete
+## 2. Network model
 
-### 2.1 Adattatore virtuale
+### 2.1 Virtual adapter
 
-- Nome: `Omni-Route`.
-- IPv4 locale: `10.77.0.1/30`.
+- Name: `Omni-Route`.
+- Local IPv4: `10.77.0.1/30`.
 - MTU: 1500.
-- Route catturate: `0.0.0.0/1` e `128.0.0.0/1` con metrica bassa. Le due /1 prevalgono sulla default route fisica senza cancellarla.
-- La configurazione 1.0 non cattura IPv6. Windows conserva IPv6 nativo sui link fisici; la UI lo dichiara. Questo evita perdite silenziose finché il percorso IPv6 e il rollback non sono validati end-to-end.
+- Captured routes: `0.0.0.0/1` and `128.0.0.0/1` with low metrics. The two /1 routes take precedence over the physical default route without deleting it.
+- Version 1.0 does not capture IPv6. Windows keeps native IPv6 on physical links, as stated in the UI. This avoids silent loss until IPv6 routing and rollback have been validated end to end.
 
-### 2.2 Uscita fisica
+### 2.2 Physical egress
 
-Ogni socket TCP/UDP outbound è:
+Each outbound TCP/UDP socket is:
 
-1. creato nella stessa famiglia dell'indirizzo remoto;
-2. configurato con `IP_UNICAST_IF` o `IPV6_UNICAST_IF`;
-3. bindato all'indirizzo locale della scheda scelta;
-4. connesso direttamente alla destinazione originale.
+1. Created using the same address family as the remote address.
+2. Configured with `IP_UNICAST_IF` or `IPV6_UNICAST_IF`.
+3. Bound to the local address of the selected adapter.
+4. Connected directly to the original destination.
 
-Il binding esplicito impedisce che le route /1 del tunnel catturino anche l'uscita del servizio e generino un loop.
+Explicit binding prevents the tunnel's /1 routes from capturing the service's own egress and creating a loop.
 
 ### 2.3 TCP
 
-Lo stack user-mode accetta la connessione proveniente da Windows, sceglie un link una sola volta e apre il socket remoto. Dopo il connect esegue copia bidirezionale con backpressure. Timeout connect: 10 secondi. Nessuna migrazione a metà flusso. Se l'utente disabilita il link, i flussi assegnati vengono chiusi e l'applicazione può riconnettersi su un altro percorso.
+The user-mode stack accepts the connection from Windows, selects a link once, and opens the remote socket. After connecting, it performs a bidirectional copy with backpressure. Connect timeout: 10 seconds. No migration during a flow. If the user disables the link, assigned flows are closed and the application can reconnect through another path.
 
 ### 2.4 UDP
 
-Ogni coppia sorgente/destinazione crea una sessione UDP vincolata al link scelto. I datagrammi e le risposte conservano i confini. Idle timeout: 60 secondi. DNS e QUIC sono trattati come UDP ordinario. Nessuna promessa di migrazione di una sessione QUIC esistente.
+Each source/destination pair creates a UDP session bound to the selected link. Datagrams and responses preserve their boundaries. Idle timeout: 60 seconds. DNS and QUIC are treated as ordinary UDP. Existing QUIC sessions are not promised to migrate.
 
 ## 3. Scheduler
 
-Lo scheduler usa weighted least-connections:
+The scheduler uses weighted least-connections:
 
 `score = (active_flows + 1) / effective_weight`
 
-`effective_weight` combina:
+`effective_weight` combines:
 
-- preferenza utente: link disabilitato = escluso;
-- stato fisico: offline = escluso;
-- costo: link a consumo escluso salvo assenza di alternative o consenso esplicito;
-- salute recente: penalità esponenziale dopo connect error;
-- capacità osservata: EWMA dei byte inoltrati, limitata per evitare oscillazioni;
-- reintegrazione: peso iniziale 0,25 dopo un hot-plug, poi crescita graduale.
+- User preference: disabled links are excluded.
+- Physical state: offline links are excluded.
+- Cost: metered links are excluded unless there are no alternatives or the user explicitly agrees.
+- Recent health: an exponential penalty follows connection errors.
+- Observed capacity: EWMA of forwarded bytes, bounded to avoid oscillation.
+- Reintegration: initial weight of 0.25 after hot-plug, followed by gradual growth.
 
-I pareggi sono risolti round-robin. Il contatore active flow è decrementato tramite guardia RAII anche su errore o cancellazione.
+Ties are resolved round-robin. The active-flow counter is decremented by an RAII guard, including on errors or cancellation.
 
-## 4. Sicurezza e controllo
+## 4. Security and control
 
-- Il servizio gira come `LocalSystem` perché gestione Wintun e route richiede privilegi.
-- La UI non esegue comandi shell arbitrari nel servizio.
-- Il controllo è un protocollo JSON a righe su `127.0.0.1`, autenticato da un token casuale a 256 bit creato all'installazione/primo avvio e salvato in `%ProgramData%\Omni-Route\control.token`.
-- Comandi ammessi: status, enable/disable system mode, refresh, enable/disable link e set metered.
-- Payload massimo 64 KiB; parsing stretto; timeout 3 secondi; nessun URL o comando processo accettato.
-- I log non contengono token, contenuto del traffico o URL completi.
+- The service runs as `LocalSystem` because Wintun and route management require privileges.
+- The UI cannot run arbitrary shell commands through the service.
+- Control uses a line-delimited JSON protocol on `127.0.0.1`, authenticated with a random 256-bit token created during installation or first launch and stored in `%ProgramData%\\Omni-Route\\control.token`.
+- Allowed commands: status, enable/disable system mode, refresh, enable/disable link, and set metered.
+- Maximum payload: 64 KiB; strict parsing; 3-second timeout; URLs and process commands are not accepted.
+- Logs contain no tokens, traffic contents, or full URLs.
 
-## 5. Stato e rollback
+## 5. State and rollback
 
-File:
+Files:
 
-- `service-config.json`: preferenze persistenti e schema versionato;
-- `service-state.json`: snapshot runtime sostituito atomicamente;
-- `control.token`: segreto locale;
-All'avvio il servizio elimina eventuali route Omni-Route residue e ricrea lo stato desiderato. Allo stop disattiva le route prima di chiudere l'adattatore. Le route non sono persistenti (`route -p` è vietato), quindi un crash o riavvio non può lasciare il PC senza rete in modo permanente.
+- `service-config.json`: persistent preferences and versioned schema.
+- `service-state.json`: runtime snapshot replaced atomically.
+- `control.token`: local secret.
 
-## 6. Installazione
+At startup, the service removes any leftover Omni-Route routes and recreates the desired state. On stop, it disables routes before closing the adapter. Routes are not persistent (`route -p` is prohibited), so a crash or reboot cannot permanently leave the PC without network access.
 
-Installer NSIS per macchina:
+## 6. Installation
 
-1. richiede elevazione una sola volta;
-2. installa eseguibile e `wintun.dll` in Program Files;
-3. registra `OmniRouteService` con avvio automatico;
-4. avvia il servizio;
-5. su upgrade ferma il servizio prima di sostituire i file e lo riavvia dopo;
-6. su disinstallazione ferma/elimina il servizio, rimuove route residue e adattatore.
+Per-machine NSIS installer:
 
-Il pacchetto MSI non è il deliverable primario perché gli hook del servizio sono definiti per NSIS.
+1. Requests elevation once.
+2. Installs the executable and `wintun.dll` under Program Files.
+3. Registers `OmniRouteService` for automatic startup.
+4. Starts the service.
+5. During an upgrade, stops the service before replacing files and restarts it afterward.
+6. During uninstall, stops and removes the service, leftover routes, and adapter.
 
-## 7. Contratto IPC UI
+The MSI package is not the primary deliverable because the service hooks are defined for NSIS.
 
-Nuovi comandi Tauri:
+## 7. UI IPC contract
+
+New Tauri commands:
 
 - `get_system_balance_status() -> SystemBalanceStatus`
 - `set_system_balance_enabled(enabled) -> SystemBalanceStatus`
@@ -103,44 +104,44 @@ Nuovi comandi Tauri:
 - `set_system_link_enabled(key, enabled) -> SystemBalanceStatus`
 - `set_system_link_metered(key, metered) -> SystemBalanceStatus`
 
-La UI effettua polling dello stato servizio ogni secondo; il monitor download Tauri continua a usare l'evento `stats` a 4 Hz. Un servizio non raggiungibile viene mostrato come errore ripristinabile, mai come tunnel attivo.
+The UI polls service status every second. The Tauri download monitor continues to use the `stats` event at 4 Hz. An unreachable service is shown as a recoverable error, never as an active tunnel.
 
-## 8. Osservabilità
+## 8. Observability
 
-Per servizio e per link:
+Per service and per link:
 
-- byte in/out;
-- Mbps istantanei su finestra 1 s;
-- Mbps medi EWMA 10 s;
-- flussi TCP/UDP attivi;
-- connect error;
-- stato online/degraded/offline/disabled;
-- timestamp ultimo aggiornamento;
-- errore operativo più recente, redatto.
+- Bytes in/out.
+- Current Mbps over a 1-second window.
+- Average Mbps using a 10-second EWMA.
+- Active TCP/UDP flows.
+- Connection errors.
+- Online/degraded/offline/disabled status.
+- Last update timestamp.
+- Most recent operational error, redacted.
 
-## 9. Limiti dichiarati in prodotto
+## 9. Product limitations
 
-- Bilanciamento per flusso, non bonding di una singola sessione cifrata.
-- IP pubblico diverso tra flussi se i link usano operatori diversi.
-- IPv6 non catturato nella 1.0.
-- App che vincolano autonomamente un'interfaccia o usano driver propri possono bypassare il tunnel.
-- Accelerazione dello stesso file disponibile nel downloader Omni-Route quando il server supporta Range.
+- Balancing is per flow; it does not bond a single encrypted session.
+- Public IP addresses can differ between flows if links use different carriers.
+- IPv6 is not captured in version 1.0.
+- Applications that bind their own interface or use their own drivers may bypass the tunnel.
+- The Omni-Route downloader can accelerate a single file when the server supports Range requests.
 
-## 10. Test di accettazione
+## 10. Acceptance tests
 
-- Scheduler: esclusione disabled/offline, fallback metered, fairness, penalità e reintegrazione.
-- Config: default sicuro, migrazione schema, scrittura atomica, input corrotti.
-- Route: comandi esatti, idempotenza, cleanup sempre prima dello start e allo stop.
-- TCP locale: forma del proxy bidirezionale, chiusura e contatori.
-- UDP locale: famiglie IP, inoltro, timeout e contatori.
-- Controllo: token errato, payload grande, comando sconosciuto, status e toggle.
-- UI: build TypeScript/Svelte senza errori, stati service unavailable/idle/active/error.
-- Regressione: suite Rust preesistente e build frontend.
-- Packaging: release build, presenza `wintun.dll`, registrazione hook NSIS, installer generato e hash SHA-256.
+- Scheduler: disabled/offline exclusion, metered fallback, fairness, penalties, and reintegration.
+- Config: safe defaults, schema migration, atomic writes, and corrupt input.
+- Routes: exact commands, idempotence, cleanup before startup and on stop.
+- Local TCP: bidirectional proxy behavior, closure, and counters.
+- Local UDP: IP families, forwarding, timeout, and counters.
+- Control: invalid token, oversized payload, unknown command, status, and toggle.
+- UI: TypeScript/Svelte build without errors; service unavailable/idle/active/error states.
+- Regression: existing Rust suite and frontend build.
+- Packaging: release build, `wintun.dll` present, NSIS hooks registered, installer generated, and SHA-256 hash.
 
-## 11. Esito release 1.0.0
+## 11. Version 1.0.0 release outcome
 
-- 193 test automatici verdi nella suite principale, 4 test diagnostici di rete ignorati e nessun fallimento.
-- Test crash-injection ×100 eseguito separatamente e superato: totale effettivo 194 test verdi.
-- Build Svelte/TypeScript e lint Rust superati.
-- Installer, upgrade, servizio automatico, Wintun, traffico HTTPS reale, uso simultaneo Ethernet + Wi-Fi, spegnimento link, azzeramento immediato e rollback delle route verificati su Windows.
+- 193 automated tests passed in the main suite; 4 network diagnostic tests were ignored, with no failures.
+- Crash-injection ×100 ran separately and passed: 194 passing tests in total.
+- Svelte/TypeScript build and Rust lint passed.
+- Installer, upgrade, automatic service, Wintun, real HTTPS traffic, simultaneous Ethernet + Wi-Fi use, link shutdown, immediate reset, and route rollback were verified on Windows.

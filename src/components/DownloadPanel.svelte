@@ -29,12 +29,12 @@
 
   const stateLabel = (state: string) =>
     ({
-      running: t("Download in corso"),
-      paused: t("In pausa"),
-      verifying: t("Verifica del file…"),
-      done: t("Download completato"),
-      error: t("Download non riuscito"),
-      cancelled: t("Download annullato"),
+      running: t("Downloading"),
+      paused: t("Paused"),
+      verifying: t("Verifying file…"),
+      done: t("Download complete"),
+      error: t("Download failed"),
+      cancelled: t("Download cancelled"),
     })[state] ?? state;
   const terminal = $derived(["done", "error", "cancelled"].includes(download.state));
 
@@ -64,18 +64,18 @@
     <strong class="percent">{formatPercent(download.percent)}</strong>
   </div>
 
-  <div class="bar-track" aria-label={t("Progresso {v}", { v: formatPercent(download.percent) })}>
+  <div class="bar-track" aria-label={t("Progress {v}", { v: formatPercent(download.percent) })}>
     <div class="bar-fill" class:paused={download.state === "paused"} style={`width: ${Math.min(100, download.percent)}%`}></div>
   </div>
 
   <div class="detail-row">
     <span>{formatBytesOf(download.downloaded, download.total)}</span>
     {#if download.state === "running"}
-      <span><strong>{formatMbps(totalMbps)}</strong> {t("ora")}</span>
-      <span><strong>{formatMbps(totalAvgMbps)}</strong> {t("media 10 s")}</span>
+      <span><strong>{formatMbps(totalMbps)}</strong> {t("now")}</span>
+      <span><strong>{formatMbps(totalAvgMbps)}</strong> {t("10 s average")}</span>
     {/if}
     {#if etaSec != null && download.state === "running"}
-      <span>{t("Circa")} <strong>{formatDuration(etaSec)}</strong> {t("rimanenti")}</span>
+      <span>{t("About")} <strong>{formatDuration(etaSec)}</strong> {t("remaining")}</span>
     {/if}
   </div>
 
@@ -86,17 +86,17 @@
   <div class="actions">
     {#if download.state === "running"}
       <button class="button secondary" type="button" onclick={() => runAction(pauseDownload)} disabled={acting}>
-        <Icon name="pause" size={15} /> {t("Pausa")}
+        <Icon name="pause" size={15} /> {t("Pause")}
       </button>
     {:else if download.state === "paused"}
       <button class="button primary" type="button" onclick={() => runAction(resumeDownload)} disabled={acting}>
-        <Icon name="play" size={15} /> {t("Riprendi")}
+        <Icon name="play" size={15} /> {t("Resume")}
       </button>
     {/if}
 
     {#if download.state === "running" || download.state === "paused"}
       <button class="button danger" type="button" onclick={() => runAction(cancelDownload)} disabled={acting}>
-        <Icon name="close" size={15} /> {t("Annulla")}
+        <Icon name="close" size={15} /> {t("Cancel")}
       </button>
     {/if}
 
@@ -104,12 +104,12 @@
 
     {#if download.state === "done"}
       <button class="button secondary" type="button" onclick={() => runAction(openDownloadFolder)}>
-        <Icon name="folder" size={15} /> {t("Apri cartella")}
+        <Icon name="folder" size={15} /> {t("Open folder")}
       </button>
     {/if}
     {#if terminal}
       <button class="button primary" type="button" onclick={onNewDownload}>
-        <Icon name="plus" size={15} /> {t("Scarica un altro file")}
+        <Icon name="plus" size={15} /> {t("Download another file")}
       </button>
     {/if}
   </div>

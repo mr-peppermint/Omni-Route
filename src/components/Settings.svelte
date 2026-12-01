@@ -68,7 +68,7 @@
   }
 
   async function chooseDirectory() {
-    const selected = await open({ directory: true, multiple: false, title: t("Scegli la cartella dei download") });
+    const selected = await open({ directory: true, multiple: false, title: t("Choose the download folder") });
     if (typeof selected === "string" && settings) {
       settings.download_directory = selected;
       await persist();
@@ -83,8 +83,8 @@
       try {
         await systemBalance.refresh();
       } catch {
-        // Il registro locale resta utilizzabile anche se il servizio di
-        // sistema è momentaneamente fermo.
+        // The local registry remains usable even when the system service is
+        // temporarily stopped.
       }
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
@@ -98,7 +98,7 @@
       report = await Promise.race([
         doctorReport(),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(t("La diagnostica non ha risposto entro 20 secondi."))), 20_000),
+          setTimeout(() => reject(new Error(t("Diagnostics did not respond within 20 seconds."))), 20_000),
         ),
       ]);
     } catch (cause) {
@@ -114,9 +114,9 @@
 
   function kindLabel(kind: string) {
     if (kind === "wifi") return "Wi-Fi";
-    if (kind === "usb") return t("Tethering USB");
+    if (kind === "usb") return t("USB tethering");
     if (kind === "ethernet") return "Ethernet";
-    return t("Altra rete");
+    return t("Other network");
   }
 </script>
 
@@ -133,20 +133,20 @@
     <header class="panel-header">
       <div>
         <p class="eyebrow">Omni-Route</p>
-        <h1 id="settings-title">{t("Impostazioni")}</h1>
+        <h1 id="settings-title">{t("Settings")}</h1>
       </div>
-      <button class="close-button" type="button" onclick={onClose} aria-label={t("Chiudi impostazioni")}>
+      <button class="close-button" type="button" onclick={onClose} aria-label={t("Close settings")}>
         <Icon name="close" size={18} />
       </button>
     </header>
 
-    <nav class="tabs" aria-label={t("Sezioni impostazioni")}>
+    <nav class="tabs" aria-label={t("Settings sections")}>
       <button type="button" class:active={tab === "connections"} onclick={() => (tab = "connections")}>
-        {t("Connessioni")}
+        {t("Connections")}
       </button>
       <button type="button" class:active={tab === "download"} onclick={() => (tab = "download")}>{t("Download")}</button>
-      <button type="button" class:active={tab === "appearance"} onclick={() => (tab = "appearance")}>{t("Aspetto")}</button>
-      <button type="button" class:active={tab === "diagnostics"} onclick={() => (tab = "diagnostics")}>{t("Diagnostica")}</button>
+      <button type="button" class:active={tab === "appearance"} onclick={() => (tab = "appearance")}>{t("Appearance")}</button>
+      <button type="button" class:active={tab === "diagnostics"} onclick={() => (tab = "diagnostics")}>{t("Diagnostics")}</button>
     </nav>
 
     <div class="content">
@@ -155,20 +155,20 @@
       {/if}
 
       {#if loading}
-        <p class="placeholder">{t("Caricamento delle impostazioni…")}</p>
+        <p class="placeholder">{t("Loading settings…")}</p>
       {:else if tab === "connections"}
         <div class="section-intro">
           <div>
-            <h2>{t("Tutte le connessioni")}</h2>
-            <p>{t("Le preferenze valgono sia per la modalità sistema sia per l’acceleratore file.")}</p>
+            <h2>{t("All connections")}</h2>
+            <p>{t("Preferences apply to both system mode and the file accelerator.")}</p>
           </div>
           <button class="secondary-button" type="button" onclick={() => void refreshConnections()} disabled={systemBalance.busy}>
-            <Icon name="refresh" size={15} /> {t("Aggiorna")}
+            <Icon name="refresh" size={15} /> {t("Refresh")}
           </button>
         </div>
 
         {#if links.length === 0}
-          <p class="placeholder">{t("Nessuna connessione è stata rilevata. Le nuove reti compariranno e saranno abilitate automaticamente.")}</p>
+          <p class="placeholder">{t("No connection detected. New networks will appear and be enabled automatically.")}</p>
         {:else}
           <ul class="connection-list">
             {#each links as link (link.key)}
@@ -179,7 +179,7 @@
                   <input
                     class="connection-name"
                     value={link.displayName}
-                    aria-label={t("Nome di {name}", { name: link.displayName })}
+                    aria-label={t("Name of {name}", { name: link.displayName })}
                     onblur={(event) => {
                       const name = event.currentTarget.value.trim();
                       if (name && name !== link.displayName) void updateLink(() => renameLink(link.key, name));
@@ -187,13 +187,13 @@
                   />
                   <span>{kindLabel(link.kind)} · {live && live.state !== "offline" ? t("online") : t("offline")}</span>
                 </div>
-                <div class="color-picker" aria-label={t("Colore di {name}", { name: link.displayName })}>
+                <div class="color-picker" aria-label={t("Colour of {name}", { name: link.displayName })}>
                   {#each palette as color}
                     <button
                       type="button"
                       class:active={color.toLowerCase() === link.color.toLowerCase()}
                       style={`--swatch: ${color}`}
-                      aria-label={t("Scegli {c}", { c: color })}
+                      aria-label={t("Pick {c}", { c: color })}
                       onclick={() => void updateLink(() => setLinkColor(link.key, color))}
                     ></button>
                   {/each}
@@ -204,7 +204,7 @@
                     checked={link.metered}
                     onchange={() => void updateLink(() => setLinkMetered(link.key, !link.metered))}
                   />
-                  {t("A consumo")}
+                  {t("Metered")}
                 </label>
                 <button
                   class="switch"
@@ -212,13 +212,13 @@
                   type="button"
                   role="switch"
                   aria-checked={link.enabled}
-                  aria-label={t("Usa {name}", { name: link.displayName })}
+                  aria-label={t("Use {name}", { name: link.displayName })}
                   onclick={() => void updateLink(() => setLinkEnabled(link.key, !link.enabled))}
                 ><span></span></button>
                 <button
                   class="delete-button"
                   type="button"
-                  aria-label={t("Dimentica {name}", { name: link.displayName })}
+                  aria-label={t("Forget {name}", { name: link.displayName })}
                   onclick={() => void updateLink(() => forgetLink(link.key))}
                 ><Icon name="trash" size={16} /></button>
               </li>
@@ -228,53 +228,53 @@
       {:else if tab === "download" && settings}
         <div class="section-intro">
           <div>
-            <h2>{t("Acceleratore file")}</h2>
-            <p>{t("Queste opzioni si applicano soltanto ai download avviati dalla sezione dedicata.")}</p>
+            <h2>{t("File accelerator")}</h2>
+            <p>{t("These options only apply to downloads started from the dedicated section.")}</p>
           </div>
         </div>
         <div class="form-grid">
           <div class="field wide">
-            <label for="download-directory">{t("Cartella di destinazione")}</label>
+            <label for="download-directory">{t("Destination folder")}</label>
             <div class="directory-row">
               <input
                 id="download-directory"
                 type="text"
-                placeholder={t("Cartella Download di Windows")}
+                placeholder={t("Windows Downloads folder")}
                 bind:value={settings.download_directory}
                 onblur={persist}
               />
-              <button class="secondary-button" type="button" onclick={chooseDirectory}>{t("Scegli…")}</button>
+              <button class="secondary-button" type="button" onclick={chooseDirectory}>{t("Browse…")}</button>
             </div>
-            <p>{t("Se il campo è vuoto, Omni-Route usa la cartella Download di Windows.")}</p>
+            <p>{t("If empty, Omni-Route uses the Windows Downloads folder.")}</p>
           </div>
           <div class="field">
-            <label for="max-connections">{t("Connessioni parallele per rete")}</label>
+            <label for="max-connections">{t("Parallel connections per network")}</label>
             <select id="max-connections" bind:value={settings.max_connections} onchange={persist}>
-              <option value="auto">{t("Automatiche (consigliato)")}</option>
+              <option value="auto">{t("Automatic (recommended)")}</option>
               {#each [2, 4, 8, 12, 16, 24, 32] as count}
                 <option value={String(count)}>{count}</option>
               {/each}
             </select>
-            <p>{t("Più connessioni non significano sempre maggiore velocità; la modalità automatica ne usa quattro.")}</p>
+            <p>{t("More connections do not always mean more speed; automatic mode uses four.")}</p>
           </div>
         </div>
         <div class="info-card">
-          {t("L’acceleratore file resta utile quando un singolo download può essere suddiviso in segmenti. La modalità sistema, invece, distribuisce i flussi completi senza spezzare una singola connessione cifrata.")}
+          {t("The file accelerator is useful when a single download can be split into segments. System mode instead distributes whole flows without splitting a single encrypted connection.")}
         </div>
       {:else if tab === "appearance"}
         <div class="section-intro">
-          <div><h2>{t("Aspetto")}</h2><p>{t("Tema e colori vengono applicati subito e restano memorizzati su questo PC.")}</p></div>
+          <div><h2>{t("Appearance")}</h2><p>{t("Theme and colours apply immediately and are remembered on this PC.")}</p></div>
         </div>
         <div class="field">
-          <span class="field-label">{t("Tema")}</span>
-          <div class="segmented" role="group" aria-label={t("Tema")}>
-            <button type="button" class:active={theme.preference === "system"} onclick={() => setTheme("system")}>{t("Sistema")}</button>
-            <button type="button" class:active={theme.preference === "light"} onclick={() => setTheme("light")}>{t("Chiaro")}</button>
-            <button type="button" class:active={theme.preference === "dark"} onclick={() => setTheme("dark")}>{t("Scuro")}</button>
+          <span class="field-label">{t("Theme")}</span>
+          <div class="segmented" role="group" aria-label={t("Theme")}>
+            <button type="button" class:active={theme.preference === "system"} onclick={() => setTheme("system")}>{t("System")}</button>
+            <button type="button" class:active={theme.preference === "light"} onclick={() => setTheme("light")}>{t("Light")}</button>
+            <button type="button" class:active={theme.preference === "dark"} onclick={() => setTheme("dark")}>{t("Dark")}</button>
           </div>
         </div>
         <div class="field">
-          <span class="field-label">{t("Colore principale")}</span>
+          <span class="field-label">{t("Accent colour")}</span>
           <div class="accent-grid">
             {#each ACCENT_PRESETS as preset (preset.id)}
               <button
@@ -290,9 +290,9 @@
         </div>
       {:else if tab === "diagnostics"}
         <div class="section-intro">
-          <div><h2>{t("Diagnostica reti")}</h2><p>{t("Verifica che ogni interfaccia possa uscire con il proprio indirizzo e percorso.")}</p></div>
+          <div><h2>{t("Network diagnostics")}</h2><p>{t("Checks that every interface can reach the Internet with its own address and path.")}</p></div>
           <button class="primary-button" type="button" onclick={runDiagnostics} disabled={diagnosing}>
-            <Icon name="activity" size={15} /> {diagnosing ? t("Verifica in corso…") : t("Avvia verifica")}
+            <Icon name="activity" size={15} /> {diagnosing ? t("Checking…") : t("Run check")}
           </button>
         </div>
         {#if report}
@@ -305,19 +305,19 @@
                 <div><strong>{link.name}</strong><span>{kindLabel(link.kind)} · {link.ips.join(", ")}</span></div>
                 <div class="probe-list">
                   {#each link.probes as probe}
-                    <span class:ok={probe.boundCorrectly}>{probe.family}: {probe.boundCorrectly ? t("percorso verificato") : t(probe.outcome)}</span>
+                    <span class:ok={probe.boundCorrectly}>{probe.family}: {probe.boundCorrectly ? t("path verified") : t(probe.outcome)}</span>
                   {/each}
                 </div>
               </li>
             {/each}
           </ul>
         {:else}
-          <p class="placeholder">{t("Avvia la verifica per controllare tutte le connessioni disponibili.")}</p>
+          <p class="placeholder">{t("Run the check to test all available connections.")}</p>
         {/if}
       {/if}
     </div>
 
-    <footer><span>{saving ? t("Salvataggio…") : t("Le modifiche vengono salvate automaticamente.")}</span></footer>
+    <footer><span>{saving ? t("Saving…") : t("Changes are saved automatically.")}</span></footer>
   </div>
 </div>
 

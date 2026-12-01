@@ -44,8 +44,7 @@ impl AimdController {
     /// Applica una decisione AIMD per l'intervallo trascorso. Le due
     /// condizioni sono valutate nell'ordine della spec: prima il
     /// peggioramento (dimezza), solo se non peggiora si valuta il
-    /// miglioramento (incrementa) — un intervallo non può fare entrambe le
-    /// cose.
+    /// improvement (increase) — one interval cannot do both.
     pub fn update(&mut self, stats: IntervalStats) {
         let should_halve =
             stats.delta_goodput < -0.03 || stats.err_rate > 0.05 || stats.saw_429_or_503;

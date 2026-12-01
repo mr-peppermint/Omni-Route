@@ -1,6 +1,6 @@
 //! `%APPDATA%\Omni-Route\config.toml` (§9 della spec): generato coi
 //! default al primo avvio, tutti i campi opzionali — un file mancante o
-//! parziale non è un errore, i default coprono ogni buco.
+//! A partial file is not an error; defaults fill in every missing value.
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;

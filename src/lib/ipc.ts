@@ -1,7 +1,7 @@
-// Wrapper tipizzati su invoke/listen (§5 della spec, file tree). Unico
-// punto di contatto col backend Tauri — nessun componente chiama
-// `invoke`/`listen` direttamente, così il contratto IPC vive in un solo
-// posto quando cambia.
+// Typed wrappers for invoke/listen (§5 of the spec, file tree). This is the
+// only contact point with the Tauri backend; components do not call
+// `invoke`/`listen` directly, keeping the IPC contract in one place when it
+// changes.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";

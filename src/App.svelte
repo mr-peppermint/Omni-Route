@@ -56,9 +56,9 @@
     try {
       const report = await doctorReport();
       const count = report.links.length;
-      scanMessage = count === 1 ? t("1 connessione verificata") : t("{n} connessioni verificate", { n: count });
+      scanMessage = count === 1 ? t("1 connection verified") : t("{n} connections verified", { n: count });
     } catch {
-      scanMessage = t("Scansione non riuscita");
+      scanMessage = t("Scan failed");
     } finally {
       scanning = false;
       if (scanMessageTimer) clearTimeout(scanMessageTimer);
@@ -77,14 +77,14 @@
       </span>
       <div>
         <span class="brand">Omni-Route</span>
-        <span class="brand-subtitle">{t("Internet multi-link per Windows")}</span>
+        <span class="brand-subtitle">{t("Multi-link Internet for Windows")}</span>
       </div>
     </div>
 
     <div class="top-actions">
       <span class="monitor-state" class:ready={monitor.connected}>
         <span class="status-dot"></span>
-        <span class="state-text">{monitor.connected ? t("Monitor attivo") : t("Connessione al motore…")}</span>
+        <span class="state-text">{monitor.connected ? t("Monitor active") : t("Connecting to engine…")}</span>
       </span>
       <button
         class="icon-button theme-toggle"
@@ -98,9 +98,9 @@
         </span>
       </button>
       <button class="button quiet" type="button" onclick={() => (speedTestOpen = true)}>
-        <Icon name="activity" size={15} /> {t("Diagnostica")}
+        <Icon name="activity" size={15} /> {t("Diagnostics")}
       </button>
-      <button class="icon-button" type="button" onclick={() => (settingsOpen = true)} aria-label={t("Impostazioni")}>
+      <button class="icon-button" type="button" onclick={() => (settingsOpen = true)} aria-label={t("Settings")}>
         <Icon name="settings" size={17} />
       </button>
     </div>
@@ -114,8 +114,8 @@
         <Icon name="download" size={16} />
       </span>
       <span class="accelerator-text">
-        <strong>{t("Acceleratore per singoli file")}</strong>
-        <small>{t("Somma i link quando il server consente di dividere il download.")}</small>
+        <strong>{t("Single-file accelerator")}</strong>
+        <small>{t("Adds up your links when the server allows splitting the download.")}</small>
       </span>
       <span class="accelerator-arrow">
         <Icon name="chevron-right" size={16} />
@@ -137,16 +137,16 @@
     >
       <header class="sheet-head">
         <span class="accelerator-icon"><Icon name="download" size={17} /></span>
-        <div><strong id="accelerator-title">{t("Acceleratore per singoli file")}</strong><small>{t("Somma i link quando il server consente di dividere il download.")}</small></div>
-        <button class="icon-button" type="button" onclick={() => (acceleratorOpen = false)} aria-label={t("Chiudi")}><Icon name="close" size={18} /></button>
+        <div><strong id="accelerator-title">{t("Single-file accelerator")}</strong><small>{t("Adds up your links when the server allows splitting the download.")}</small></div>
+        <button class="icon-button" type="button" onclick={() => (acceleratorOpen = false)} aria-label={t("Close")}><Icon name="close" size={18} /></button>
       </header>
       <div class="accelerator-body">
-    <section class="hero-grid" aria-label={t("Riepilogo velocità")}>
+    <section class="hero-grid" aria-label={t("Speed summary")}>
       <article class="card gauge-card">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">{t("Traffico combinato")}</p>
-            <h1>{t("Velocità in tempo reale")}</h1>
+            <p class="eyebrow">{t("Combined traffic")}</p>
+            <h1>{t("Real-time speed")}</h1>
           </div>
           <span class="live-pill"><span></span> {t("Live")}</span>
         </div>
@@ -159,16 +159,16 @@
         />
         <div class="metric-strip">
           <div class="metric">
-            <span class="metric-label">{t("Media 10 s")}</span>
+            <span class="metric-label">{t("10 s average")}</span>
             <strong>{formatMbps(snapshot?.totalAvgMbps ?? 0)}</strong>
           </div>
           <div class="metric">
-            <span class="metric-label">{t("Connessioni vive")}</span>
+            <span class="metric-label">{t("Live connections")}</span>
             <strong>{onlineLinks.length}</strong>
           </div>
           <div class="metric">
-            <span class="metric-label">{t("Aggregazione")}</span>
-            <strong>{onlineLinks.length > 1 ? `${(snapshot?.gainFactor ?? 1).toLocaleString(lang.locale, { maximumFractionDigits: 1 })}×` : t("Singola")}</strong>
+            <span class="metric-label">{t("Aggregation")}</span>
+            <strong>{onlineLinks.length > 1 ? `${(snapshot?.gainFactor ?? 1).toLocaleString(lang.locale, { maximumFractionDigits: 1 })}×` : t("Single")}</strong>
           </div>
         </div>
       </article>
@@ -176,12 +176,12 @@
       <article class="card connections-card">
         <div class="section-heading connection-heading">
           <div>
-            <p class="eyebrow">{t("Percorsi Internet")}</p>
-            <h2>{t("Connessioni vive")}</h2>
+            <p class="eyebrow">{t("Internet paths")}</p>
+            <h2>{t("Live connections")}</h2>
           </div>
           <button class="button quiet scan-button" type="button" onclick={scanNow} disabled={scanning}>
             <span class:spinning={scanning}><Icon name="refresh" size={16} /></span>
-            {scanning ? t("Verifica…") : t("Rileva ora")}
+            {scanning ? t("Checking…") : t("Detect now")}
           </button>
         </div>
 
@@ -193,15 +193,15 @@
           {#if !monitor.connected}
             <div class="empty-state">
               <span class="empty-icon"><Icon name="wifi" size={24} /></span>
-              <strong>{t("Avvio del monitor")}</strong>
-              <p>{t("Sto leggendo le interfacce di rete di Windows.")}</p>
+              <strong>{t("Starting monitor")}</strong>
+              <p>{t("Reading Windows network interfaces.")}</p>
             </div>
           {:else if liveLinks.length === 0}
             <div class="empty-state">
               <span class="empty-icon"><Icon name="wifi" size={24} /></span>
-              <strong>{t("Nessuna connessione viva")}</strong>
-              <p>{t("Collega Wi-Fi, Ethernet o tethering USB: apparirà automaticamente.")}</p>
-              <button class="button secondary" type="button" onclick={scanNow}>{t("Rileva di nuovo")}</button>
+              <strong>{t("No live connection")}</strong>
+              <p>{t("Plug in Wi-Fi, Ethernet or USB tethering: it will show up automatically.")}</p>
+              <button class="button secondary" type="button" onclick={scanNow}>{t("Detect again")}</button>
             </div>
           {:else}
             {#each liveLinks as link (link.key)}
@@ -212,7 +212,7 @@
 
         {#if offlineLinks.length > 0}
           <details class="remembered">
-            <summary>{offlineLinks.length} {offlineLinks.length === 1 ? t("connessione memorizzata") : t("connessioni memorizzate")}</summary>
+            <summary>{offlineLinks.length} {offlineLinks.length === 1 ? t("remembered connection") : t("remembered connections")}</summary>
             <div class="remembered-list">
               {#each offlineLinks as link (link.key)}
                 <LinkChip {link} onSelect={(key) => (selectedLinkKey = key)} />
@@ -226,10 +226,10 @@
     <section class="card chart-card">
       <div class="section-heading compact">
         <div>
-          <p class="eyebrow">{t("Andamento")}</p>
-          <h2>{t("Velocità combinata")}</h2>
+          <p class="eyebrow">{t("Trend")}</p>
+          <h2>{t("Combined speed")}</h2>
         </div>
-        <span class="chart-caption">{t("Valori smussati, aggiornamento 4 Hz")}</span>
+        <span class="chart-caption">{t("Smoothed values, 4 Hz refresh")}</span>
       </div>
       <BandwidthChart links={liveLinks} totalMbps={snapshot?.totalMbps ?? 0} ts={snapshot?.ts ?? 0} />
     </section>
@@ -245,7 +245,7 @@
       {:else}
         <UrlBar onStarted={() => (showComposer = false)} />
         {#if terminalDownload}
-          <button class="back-to-result" type="button" onclick={() => (showComposer = false)}>{t("Torna all’ultimo risultato")}</button>
+          <button class="back-to-result" type="button" onclick={() => (showComposer = false)}>{t("Back to last result")}</button>
         {/if}
       {/if}
     </section>

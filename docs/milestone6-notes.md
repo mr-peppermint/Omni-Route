@@ -1,80 +1,74 @@
-# Note — Milestone 6 (interfaccia grafica)
+# Notes — Milestone 6 (graphical interface)
 
-## Stato al 2026-08-21
+## Status on 2026-08-21
 
-GUI completa implementata: monitor sempre attivo (§6.1), gauge radiale
-SVG a mano con scala log e isteresi (§6.3), elenco link (§6.4), grafico
-uPlot ad area impilata (§6.5), pannello download/URL bar (§6.2),
-Impostazioni con gestione connessioni reale (§6.6), primo rilevamento
-con gate di conferma esplicita (§7), tema chiaro/scuro/di sistema.
+Complete GUI implemented: always-on monitor (§6.1), hand-built SVG radial
+gauge with logarithmic scale and hysteresis (§6.3), link list (§6.4), uPlot
+stacked-area chart (§6.5), download panel/URL bar (§6.2), Settings with real
+connection management (§6.6), first-detection confirmation gate (§7), and
+light/dark/system themes.
 
-Build Vite pulita (0 errori). **Verifica visiva in browser non
-completata questa sessione**: il blocco loopback ambientale (già
-documentato 3 volte in M3/M4/M5) è tornato una settima volta e stavolta
-non si è mai risolto da solo in oltre un'ora — ha impedito di
-raggiungere sia i test `cargo test` sui moduli `download::test_server`
-sia il dev server Vite (`curl localhost:5183` si blocca esattamente
-come `HttpListener` nel test nativo PowerShell già usato per
-diagnosticare le altre volte). **Prima cosa da fare alla prossima
-sessione**: verificare se si è risolto, poi aprire l'app
-(`npm run tauri dev` o `cargo tauri dev`) e controllare visivamente
-gauge/grafico/pannelli — non sono mai stati visti a schermo.
+Clean Vite build (0 errors). **Visual verification in a browser was not
+completed this session**: the environmental loopback blocker (already
+documented three times in M3/M4/M5) returned for the seventh time and did
+not resolve itself for over an hour. It prevented both `cargo test` on the
+`download::test_server` modules and the Vite dev server (`curl localhost:5183`
+hangs just like `HttpListener` in the native PowerShell test used to diagnose
+the earlier occurrences). **First task next session**: check whether the
+blocker has cleared, then open the app (`npm run tauri dev` or
+`cargo tauri dev`) and visually inspect the gauge, chart, and panels — they
+have never been seen on screen.
 
-## Gap noti, documentati invece che scoperti in silenzio
+## Known gaps, documented rather than left undiscovered
 
-1. **`rttMs` sempre `null`**: il monitor (`metrics/monitor.rs`) non
-   misura mai l'RTT — richiederebbe un probe periodico leggero per
-   link (ping o mini-richiesta HTTP), non ancora scritto. La UI lo
-   gestisce già correttamente come opzionale (non mostra la riga se
-   `null`).
-2. **`connections`/`errors` sempre 0** in `LinkStats`: il monitor non
-   legge questi dati dai worker attivi (che pure li avrebbero, tramite
-   lo scheduler/circuit breaker) — servirebbe un canale monitor↔worker
-   non ancora costruito. `LinkCard.svelte` mostra questi campi ma
-   restano a zero anche durante un download reale.
-3. **`etaSec` sempre `null`**: `metrics/monitor.rs::download_stats` non
-   lo calcola (richiede la velocità aggregata del solo download, non
-   il traffico totale del link che include anche traffico esterno
-   all'app). `DownloadPanel.svelte` lo stima lato frontend da
-   `totalMbps`, impreciso se c'è traffico non-download sullo stesso
-   link.
-4. **`recentEvents` sempre vuoto**: nessun log applicativo strutturato
-   ancora esiste (§6.5 "striscia con gli ultimi eventi rilevanti").
-5. **Stato link limitato a online/offline/disabled**: `probing` e
-   `degraded` (§6.4) non sono mai emessi dal monitor — la validazione
-   vera (quella che potrebbe dire "non riesco a usarlo separatamente")
-   resta un'azione a parte (`doctor`), non incorporata nel loop 4Hz
-   (motivato in testa a `monitor.rs`: farla ogni 250ms bloccherebbe la
-   UI per secondi).
-6. **Gate di conferma link nuovo (§7), semplificazione**: la spec
-   distingue "mai deciso" da "esplicitamente Non usare" (quest'ultimo
-   non richiede mai più conferma). Qui entrambi condividono
-   `enabled=false` — "Non usare" nella UI aggiunge solo la chiave a un
-   elenco locale non persistito, quindi potrebbe ripresentarsi a un
-   riavvio dell'app. Persistere la distinzione richiede un campo in
-   più nello schema `link_identity` (non nella spec originale).
-7. **Impostazioni → Download/Comportamento**: presenti nel mockup
-   della spec ma non implementate in `Settings.svelte` (solo
-   Connessioni e Aspetto sono reali). Nessun `config.toml` scritto
-   dalla UI. Cartella di destinazione fissa (`download_dir()` di
-   sistema), connessioni massime fisse a 4, nessun limite di velocità.
-8. **SpeedTest.svelte riusa `doctor`**: nessun benchmark di throughput
-   puro dedicato (`metrics/benchmark.rs` del file tree della spec non
-   scritto) — mostra l'esito della validazione del binding, che
-   include comunque un vero trasferimento di prova per link (§4.3),
-   ma non è un vero "quanto è veloce questo link" isolato.
-9. **Notifica di sistema a download completato, tray con velocità nel
-   tooltip** (§6.8): non implementati — competenza di Milestone 8.
+1. **`rttMs` is always `null`**: the monitor (`metrics/monitor.rs`) never
+   measures RTT. This would require a lightweight periodic probe per link
+   (ping or a small HTTP request), which has not been written. The UI already
+   handles it as optional (it hides the row when the value is `null`).
+2. **`connections`/`errors` are always 0** in `LinkStats`: the monitor does
+   not read these values from active workers (which could provide them via
+   the scheduler/circuit breaker). A monitor↔worker channel has not been
+   built. `LinkCard.svelte` displays these fields, but they remain zero during
+   a real download.
+3. **`etaSec` is always `null`**: `metrics/monitor.rs::download_stats`
+   does not calculate it. This requires the aggregate speed of the download
+   alone, not the link's total traffic, which can include unrelated app
+   traffic. `DownloadPanel.svelte` estimates it on the frontend from
+   `totalMbps`; this is inaccurate if the same link carries non-download
+   traffic.
+4. **`recentEvents` is always empty**: no structured application log exists
+   yet (§6.5, "strip with the latest relevant events").
+5. **Link state is limited to online/offline/disabled**: the monitor never
+   emits `probing` or `degraded` (§6.4). Real validation (checking "whether
+   it can be used separately") remains a separate `doctor` action rather
+   than running in the 4 Hz loop. As explained at the top of `monitor.rs`,
+   running it every 250 ms would block the UI for seconds.
+6. **New-link confirmation gate (§7), simplified**: the spec distinguishes
+   "not decided yet" from "explicitly do not use" (the latter should not
+   ask again). Both use `enabled=false` here. Choosing "Do not use" in the
+   UI only adds the key to a non-persistent local list, so it may be shown
+   again after an app restart. Persisting the distinction requires another
+   field in the `link_identity` schema (not present in the original spec).
+7. **Settings → Download/Behavior**: shown in the spec mockup but not
+   implemented in `Settings.svelte` (only Connections and Appearance are
+   real). The UI does not write `config.toml`. The destination folder is
+   fixed to the system `download_dir()`, max connections are fixed at 4,
+   and there is no speed limit.
+8. **`SpeedTest.svelte` reuses `doctor`**: there is no dedicated pure
+   throughput benchmark (`metrics/benchmark.rs` from the spec file tree is
+   unwritten). It shows the binding validation result, which includes a real
+   test transfer per link (§4.3), but it does not isolate "how fast is this
+   link?" as a measurement.
+9. **System notification on download completion and tray speed tooltip**
+   (§6.8): not implemented — planned for Milestone 8.
 
-## Cosa invece È reale, non un mock
+## What is real rather than a mock
 
-- Il monitor legge davvero `list_adapters()`+`get_if_counters()` ogni
-  250ms e calcola Mbps/EWMA/picco/gainFactor/scaleMax (con isteresi)
-  dai contatori di sistema veri.
-- `start_download`/`pause`/`resume`/`cancel` guidano il vero
-  orchestrator M4/M5 (worker reali, scheduler reale, circuit breaker
-  reale).
-- Rinomina/colore/abilita/disabilita/dimentica scrivono davvero nel
-  `LinkRegistry` persistente (`app_data_dir/registry.db`).
-- Il tema chiaro/scuro/di sistema è reale e persistito
-  (`localStorage`).
+- The monitor really calls `list_adapters()` + `get_if_counters()` every
+  250 ms and calculates Mbps/EWMA/peak/gainFactor/scaleMax (with hysteresis)
+  from real system counters.
+- `start_download`/`pause`/`resume`/`cancel` drive the real M4/M5
+  orchestrator (real workers, scheduler, and circuit breaker).
+- Rename/colour/enable/disable/forget really write to the persistent
+  `LinkRegistry` (`app_data_dir/registry.db`).
+- Light/dark/system themes are real and persisted (`localStorage`).

@@ -1,81 +1,77 @@
-# Note — Milestone 3 (SQLite, resume, crash recovery)
+# Notes — Milestone 3 (SQLite, resume, crash recovery)
 
-## Stato implementazione
+## Implementation status
 
-Completa: `storage/state_db.rs` (schema `download`+`chunk`, WAL,
-`synchronous=FULL`), `download/resumable.rs` (resume byte-preciso con
-`If-Range`, barriera di durabilità `sync_data()` **prima** del commit
-SQLite, hash SHA-256 ricalcolato a fine trasferimento leggendo da disco
-— mai accumulato in memoria durante il download, per restare corretto
-anche se il processo muore a metà).
+Complete: `storage/state_db.rs` (`download` + `chunk` schema, WAL,
+`synchronous=FULL`), `download/resumable.rs` (byte-accurate resume with
+`If-Range`, durability barrier using `sync_data()` **before** the SQLite
+commit, SHA-256 recalculated from disk at the end of the transfer — never
+kept in memory during a download, so it remains correct if the process exits
+mid-transfer).
 
-Test scritti (TDD): `fresh_download_completes_and_matches_hash`,
+Tests written (TDD): `fresh_download_completes_and_matches_hash`,
 `resume_continues_from_existing_watermark_without_redownloading_start`,
-`crash_injection_100_times_never_corrupts_final_file` (100 iterazioni,
-interruzione del future di download a istanti variabili via
-`tokio::time::timeout`, verifica che i byte dichiarati durevoli dal DB
-combacino sempre col sorgente e che il resume finale produca un file
-bit-identico — criterio di uscita Milestone 3).
+`crash_injection_100_times_never_corrupts_final_file` (100 iterations;
+interrupts the download future at varying times with
+`tokio::time::timeout`, verifies that bytes marked durable by the DB always
+match the source and that the final resumed file is bit-identical — the
+Milestone 3 exit criterion).
 
-Questi test **sono passati** in isolamento durante lo sviluppo (vedi
-sotto per il blocco emerso dopo).
+These tests **passed** in isolation during development (see below for the
+blocker that appeared afterward).
 
-## Blocco ambientale scoperto: accept() su loopback bloccato
+## Environment issue discovered: loopback `accept()` is blocked
 
-A un certo punto di questa sessione, **tutti** i test che aprono un
-server HTTP locale su `127.0.0.1` (il pattern richiesto da §10 della
-spec: "server di test locale hyper") hanno iniziato a fallire con
-timeout di connessione (`WSAETIMEDOUT`, ~21s, il classico pattern di
-retry SYN di Windows senza mai una risposta).
+At one point in this session, **all** tests that start a local HTTP server on
+`127.0.0.1` (the pattern required by §10 of the spec: "local hyper test
+server") began failing with connection timeouts (`WSAETIMEDOUT`, about 21s,
+the usual Windows SYN retry pattern without a response).
 
-Diagnosi eseguita (tutta a fini di lettura, nessuna modifica al
-sistema):
-1. Escluso: contesa di risorse (100 iterazioni in parallelo) — isolando
-   un singolo test fallisce comunque, deterministico al 100%.
-2. Escluso: il nostro codice — il server logga correttamente
-   `listening on 127.0.0.1:PORT` e resta in `accept().await`, il
-   client tenta la connessione all'host/porta corretti, ma il tempo
-   scade senza che il server veda mai `accepted connection`: i pacchetti
-   SYN non arrivano mai a destinazione.
-3. Escluso: Windows Defender — Real-Time Protection e Network
-   Inspection risultano attivi e integri, ma nessun evento di blocco
-   nel log operativo (`Microsoft-Windows-Windows Defender/Operational`)
-   negli ultimi 30 minuti.
-4. Escluso: esaurimento porte/connessioni TCP — `Get-NetTCPConnection`
-   mostra solo 67 connessioni totali, range dinamico da 64511 porte.
-5. Escluso: il sandbox del tool Bash di Claude Code — riprovato con
-   `dangerouslyDisableSandbox: true`, stesso fallimento identico.
-6. **Confermato con un test 100% nativo Windows, senza alcun binario
-   Rust**: `System.Net.HttpListener` su `127.0.0.1` interrogato da
-   `Invoke-WebRequest` nello stesso processo PowerShell fallisce
-   identicamente (`HttpClient.Timeout... elapsing`), sia con
-   `127.0.0.1` sia con `localhost`. Riprovato due volte, stesso esito.
+Diagnosis performed (read-only; no system changes):
 
-**Conclusione**: il loopback TCP (lato `accept`) risulta bloccato a un
-livello che precede completamente qualunque codice di questo progetto
-— probabile policy di rete della VM/hypervisor o di un EDR non
-visibile nei log Defender standard. **Non è un bug di Omni-Route.**
+1. Ruled out resource contention (100 parallel iterations): a single test
+   fails deterministically as well.
+2. Ruled out our code: the server correctly logs `listening on
+   127.0.0.1:PORT` and waits in `accept().await`; the client uses the correct
+   host and port, but times out without the server ever seeing an accepted
+   connection. SYN packets never reach their destination.
+3. Ruled out Windows Defender: Real-Time Protection and Network Inspection
+   are enabled and healthy, but the operational log
+   (`Microsoft-Windows-Windows Defender/Operational`) contains no blocking
+   event from the last 30 minutes.
+4. Ruled out TCP port/connection exhaustion: `Get-NetTCPConnection` shows
+   only 67 total connections, with 64,511 dynamic ports available.
+5. Ruled out the Claude Code Bash tool sandbox: retrying with
+   `dangerouslyDisableSandbox: true` produces the same failure.
+6. **Confirmed with a fully native Windows test without any Rust binary**:
+   `System.Net.HttpListener` on `127.0.0.1`, queried by `Invoke-WebRequest`
+   in the same PowerShell process, fails identically (`HttpClient.Timeout...`
+   elapsing), both with `127.0.0.1` and `localhost`. Reproduced twice.
 
-I 50 test che non aprono un server locale (storage, checksum, state_db,
-network/Milestone 1, core) restano verdi: `cargo test --quiet` isola
-esattamente e solo i 12 test basati su `download::test_server`.
+**Conclusion**: TCP loopback (on the `accept` side) appears blocked below
+any code in this project — likely by a VM/hypervisor network policy or an EDR
+not visible in standard Defender logs. **This is not an Omni-Route bug.**
 
-## Come verificare M3 quando il loopback torna disponibile
+The 50 tests that do not start a local server (storage, checksum, state_db,
+network/Milestone 1, core) remain green: `cargo test --quiet` isolates exactly
+the 12 tests based on `download::test_server` as affected.
 
-```
+## How to verify M3 when loopback is available again
+
+```text
 cargo test --quiet download::resumable::
 ```
 
-Questi test sono stati verdi (incluse le 100 iterazioni di crash
-injection) prima che il blocco comparisse. Il codice non è cambiato da
-allora se non per un timeout di connessione TCP di 10s aggiunto in
-`download/http_client.rs` (buona pratica indipendente dal problema).
+These tests passed (including the 100 crash-injection iterations) before the
+blocker appeared. The code has not changed since then, except for a 10-second
+TCP connection timeout added to `download/http_client.rs` as an independent
+best practice.
 
-## Verifica alternativa già eseguita (rete reale, non loopback)
+## Alternative verification already completed (real network, not loopback)
 
-Il downloader a link singolo (Milestone 2, stesso `http_client.rs`) è
-stato verificato con un vero download HTTPS di 1 GB da
-`ash-speed.hetzner.com` via `omni-route download`: completato in 17m21s,
-`SHA-256 9fd9dd5f52df2974eb7273c14fc2aa6bce71f3b4dc1f704e6875a87ae27e90a0`
-corretto. Le connessioni **in uscita** verso host reali non sono
-affette dal blocco: solo `accept()` su loopback lo è.
+The single-link downloader (Milestone 2, same `http_client.rs`) was verified
+with a real 1 GB HTTPS download from `ash-speed.hetzner.com` using
+`omni-route download`: completed in 17m21s, with the correct SHA-256
+`9fd9dd5f52df2974eb7273c14fc2aa6bce71f3b4dc1f704e6875a87ae27e90a0`.
+**Outbound** connections to real hosts are unaffected by the blocker; only
+loopback `accept()` is affected.

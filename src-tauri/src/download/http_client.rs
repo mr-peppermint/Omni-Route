@@ -74,10 +74,10 @@ pub fn host_port_https(uri: &Uri) -> Result<(String, u16, bool), OmniRouteError>
     Ok((host, port, is_https))
 }
 
-/// Come `send_once`, ma su un `TcpStream` già connesso — usato dal worker
-/// multi-link (Milestone 4) che si connette tramite `network::connector`
-/// (socket bindato al link con `IP_UNICAST_IF`) invece della route di
-/// default usata da `send_once`.
+/// Like `send_once`, but on an already-connected `TcpStream`. Used by the
+/// multi-link worker (Milestone 4), which connects through
+/// `network::connector` (a socket bound to the link with `IP_UNICAST_IF`)
+/// instead of using the default route as `send_once` does.
 pub async fn send_over_tcp(
     tcp: TcpStream,
     host: &str,
@@ -144,13 +144,13 @@ pub fn empty_body() -> Empty<Bytes> {
     Empty::new()
 }
 
-/// Ritenta `send_once` fino a 3 tentativi, ma solo su
-/// `OmniRouteError::Transport` (fallimenti di connessione/handshake/invio,
-/// transitori per natura — §4.7 della spec: "Timeout / connection reset →
-/// segmento in coda"). Mai su `OmniRouteError::Http`, che segnala una
-/// decisione di protocollo (status inatteso, ETag divergente) e non va
-/// ritentata ciecamente. Ogni tentativo ricostruisce la richiesta da zero:
-/// `Request` non è clonabile e un tentativo fallito ne consuma il body.
+/// Retry `send_once` up to three times, but only for
+/// `OmniRouteError::Transport` (connection, handshake, or send failures,
+/// which are transient by nature — §4.7 of the spec: "Timeout / connection
+/// reset → requeue segment"). Never retry `OmniRouteError::Http`, which
+/// indicates a protocol decision (unexpected status or mismatched ETag) and
+/// should not be retried blindly. Each attempt rebuilds the request:
+/// `Request` is not cloneable, and a failed attempt consumes its body.
 pub async fn send_once_with_retry(
     uri: &Uri,
     build_req: impl Fn() -> Result<Request<Empty<Bytes>>, OmniRouteError>,
@@ -170,10 +170,10 @@ pub async fn send_once_with_retry(
     }
 }
 
-/// Backoff esponenziale con *full jitter* (§4.7 della spec):
-/// `delay = random(0, min(60s, 0,5s × 2^n))`. Il jitter evita che tutti i
-/// worker riprovino in sincrono dopo un evento di rete comune (es. il link
-/// che cade e torna). `n` è l'indice del tentativo fallito, 0-based.
+/// Exponential backoff with *full jitter* (§4.7 of the spec):
+/// `delay = random(0, min(60s, 0.5s × 2^n))`. Jitter prevents all workers
+/// from retrying in sync after a shared network event (for example, a link
+/// that drops and reconnects). `n` is the zero-based index of the failed attempt.
 fn full_jitter_backoff(n: u32) -> std::time::Duration {
     const CAP_MS: u64 = 60_000;
     const BASE_MS: u64 = 500;
@@ -244,8 +244,8 @@ mod tests {
 
     #[tokio::test]
     async fn connect_failure_is_transport_error_not_http() {
-        // Bind per ottenere una porta libera, poi chiude subito: nulla
-        // ascolta più su quella porta, la connect() fallisce (ECONNREFUSED).
+        // Bind to get an available port, then close it immediately: nothing
+        // is listening on that port, so `connect()` fails (ECONNREFUSED).
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         drop(listener);

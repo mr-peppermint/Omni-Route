@@ -1,8 +1,7 @@
-//! Log eventi in memoria (§6.5 della spec: "striscia con gli ultimi
-//! eventi rilevanti"). Buffer circolare globale, capacità fissa — non è
-//! il log su file completo (`tracing`/`core/logging.rs` se ne occupa
-//! già), è solo la finestra recente che la UI mostra senza dover aprire
-//! nulla.
+//! In-memory event log (§6.5 of the spec: "strip with the latest relevant
+//! events"). Global circular buffer with fixed capacity — not the complete
+//! file log (`tracing`/`core/logging.rs` already handles that), just the
+//! recent window shown in the UI without opening anything.
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, OnceLock};
@@ -32,8 +31,8 @@ impl EventLog {
         self.push_at(now_unix_ms(), level, text);
     }
 
-    /// Variante con timestamp esplicito, usata dai test per evitare
-    /// dipendenze dall'orologio di sistema.
+    /// Variant with an explicit timestamp, used by tests to avoid depending
+    /// on the system clock.
     pub fn push_at(&self, ts: i64, level: &str, text: impl Into<String>) {
         let mut entries = self.entries.lock().unwrap();
         if entries.len() >= self.capacity {
@@ -46,8 +45,8 @@ impl EventLog {
         });
     }
 
-    /// Gli ultimi `n` eventi, dal più vecchio al più recente (ordine
-    /// naturale per una striscia che si legge da sinistra a destra).
+    /// The last `n` events, from oldest to newest (the natural order for a
+    /// strip read from left to right).
     pub fn recent(&self, n: usize) -> Vec<EventEntry> {
         let entries = self.entries.lock().unwrap();
         entries.iter().rev().take(n).rev().cloned().collect()
@@ -60,9 +59,9 @@ fn now_unix_ms() -> i64 {
 
 static GLOBAL: OnceLock<EventLog> = OnceLock::new();
 
-/// Log globale di processo (§ del file, capacità 200) — accessibile da
-/// ovunque senza dover infilare un `Arc<EventLog>` in ogni struct che
-/// potrebbe voler segnalare qualcosa (worker, orchestrator, monitor).
+/// Process-wide log (capacity 200) — accessible from anywhere without
+/// passing an `Arc<EventLog>` into every struct that may need to report
+/// something (worker, orchestrator, monitor).
 pub fn global() -> &'static EventLog {
     GLOBAL.get_or_init(|| EventLog::new(200))
 }

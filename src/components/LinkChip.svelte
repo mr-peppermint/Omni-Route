@@ -18,15 +18,15 @@
   });
 
   const kindLabel = (kind: string) =>
-    ({ usb: "USB", wifi: "Wi-Fi", ethernet: "Ethernet", other: t("Altro") })[kind] ?? kind;
+    ({ usb: "USB", wifi: "Wi-Fi", ethernet: "Ethernet", other: t("Other") })[kind] ?? kind;
   const stateLabel = (state: string) =>
     ({
       online: t("Online"),
-      probing: t("Verifica"),
-      degraded: t("Instabile"),
-      offline: t("Scollegata"),
-      not_validated: t("Non utilizzabile"),
-      disabled: t("Non usata"),
+      probing: t("Checking"),
+      degraded: t("Unstable"),
+      offline: t("Disconnected"),
+      not_validated: t("Unusable"),
+      disabled: t("Not used"),
     })[state] ?? state;
 
   async function toggle() {
@@ -45,16 +45,16 @@
 </script>
 
 <div class="chip state-{visibleState}" class:disabled={!effectiveEnabled}>
-  <button type="button" class="chip-main" onclick={() => onSelect(link.key)} aria-label={t("Dettagli di {name}", { name: link.name })}>
+  <button type="button" class="chip-main" onclick={() => onSelect(link.key)} aria-label={t("Details of {name}", { name: link.name })}>
     <span class="identity">
       <span class="dot" style="--dot-color: {link.color}" aria-hidden="true"></span>
       <span class="names">
         <span class="name-row">
           <span class="name">{link.name}</span>
           <span class="kind-badge">{kindLabel(link.kind)}</span>
-          {#if link.metered}<span class="metered-badge">{t("A consumo")}</span>{/if}
+          {#if link.metered}<span class="metered-badge">{t("Metered")}</span>{/if}
         </span>
-        <span class="state-label">{stateLabel(visibleState)}{link.signalPercent != null ? ` · ${t("segnale {n} %", { n: link.signalPercent })}` : ""}</span>
+        <span class="state-label">{stateLabel(visibleState)}{link.signalPercent != null ? ` · ${t("signal {n} %", { n: link.signalPercent })}` : ""}</span>
       </span>
     </span>
 
@@ -63,18 +63,18 @@
         <span class="offline-rate">—</span>
       {:else if !effectiveEnabled}
         <span class="rate-current">{formatMbps(0)}</span>
-        <span class="rate-average">{t("Esclusa dal download")}</span>
+        <span class="rate-average">{t("Excluded from downloads")}</span>
       {:else}
         <span class="rate-current">{formatMbps(displayedSpeed)}</span>
         <span class="rate-average">
           {#if showingSpeedTest}
-            {t("Ultimo speed test")}
+            {t("Last speed test")}
           {:else if link.speedTestPending}
-            {t("Test velocità in corso…")}
+            {t("Running speed test…")}
           {:else if link.speedTestAttempted && link.speedTestMbps == null}
-            {t("Test velocità non disponibile")}
+            {t("Speed test unavailable")}
           {:else}
-            {t("media {v}", { v: formatMbps(link.avgMbps) })}
+            {t("avg {v}", { v: formatMbps(link.avgMbps) })}
           {/if}
         </span>
       {/if}
@@ -89,8 +89,8 @@
     disabled={changing}
     role="switch"
     aria-checked={effectiveEnabled}
-    aria-label={effectiveEnabled ? t("Disattiva {name}", { name: link.name }) : t("Usa {name}", { name: link.name })}
-    title={effectiveEnabled ? t("Escludi dai download") : t("Usa nei download")}
+    aria-label={effectiveEnabled ? t("Turn off {name}", { name: link.name }) : t("Use {name}", { name: link.name })}
+    title={effectiveEnabled ? t("Exclude from downloads") : t("Use in downloads")}
   >
     <span class="switch-thumb"><Icon name={effectiveEnabled ? "check" : "close"} size={10} /></span>
   </button>

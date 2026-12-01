@@ -43,7 +43,7 @@ pub fn run_doctor() {
 
 /// Comando `omni-route download <URL> [-o <cartella>] [--sha256 <hash>]`
 /// (Milestone 2, Parte 9 della spec). Downloader a link singolo: nessuna
-/// persistenza/resume (Milestone 3) né multi-link (Milestone 4) ancora.
+/// persistence/resume (Milestone 3) or multi-link (Milestone 4) yet.
 pub fn run_download(args: &[String]) {
     let Some(url) = args.first() else {
         eprintln!("Usage: omni-route download <URL> [-o <folder>] [--sha256 <hash>]");
@@ -100,15 +100,15 @@ pub fn run_download(args: &[String]) {
 
 /// Comando `omni-route download-multi <URL> [-o <cartella>] [--sha256 <hash>]
 /// [--connections-per-link <N>]` (Milestone 4). Usa tutti i link il cui
-/// binding è stato validato empiricamente (§4.3, stesso criterio di
-/// `doctor`) — se nessun link è validato, nessun download parte: mai
-/// scaricare su un link di cui non siamo certi al 100% dell'isolamento
-/// (stesso principio non negoziabile di Milestone 1).
+/// binding has been empirically validated (§4.3, the same criterion as
+/// `doctor`) — if no link is validated, no download starts. Never download
+/// over a link unless its isolation is fully verified (the same non-negotiable
+/// principle as Milestone 1).
 ///
 /// **Limite noto**: nessuna persistenza reale — lo stato vive in un DB in
-/// memoria per la durata del solo processo, quindi un'interruzione non è
-/// riprendibile (vedi `docs/milestone4-notes.md`, punto 2). Per un download
-/// ripristinabile usare `omni-route download` (single-link, Milestone 3).
+/// memory for the lifetime of this process only, so an interruption cannot
+/// be resumed (see point 2 in `docs/milestone4-notes.md`). For a resumable
+/// download, use `omni-route download` (single-link, Milestone 3).
 pub fn run_download_multi(args: &[String]) {
     let Some(url) = args.first() else {
         eprintln!("Usage: omni-route download-multi <URL> [-o <folder>] [--sha256 <hash>] [--connections-per-link <N>]");

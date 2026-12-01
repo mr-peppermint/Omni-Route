@@ -13,16 +13,16 @@
       .filter((link) => link.enabled && link.state === "online")
       .sort((left, right) => left.name.localeCompare(right.name, "en")),
   );
-  // link presenti ma disattivati dall'utente: restano in elenco, attenuati e
-  // con l'interruttore spento, così si possono riaccendere da qui
+  // Links disabled by the user remain in the list, dimmed and with the toggle
+  // off, so they can be turned back on here.
   const disabledLinks = $derived((status?.links ?? []).filter((link) => !link.enabled && link.state !== "offline"));
   const feedLinks = $derived(
     [...availableLinks, ...disabledLinks].sort((left, right) => left.name.localeCompare(right.name, "en")),
   );
-  // Velocità mostrate: traffico reale di ogni scheda, misurato dal monitor
-  // sempre, dall'avvio, anche a tunnel fermo o con il link escluso. Il
-  // servizio conta solo il traffico che passa da Omni-Route: resta il ripiego
-  // se il monitor non ha (ancora) un campione per quel link.
+  // Displayed speeds are actual traffic on each adapter, measured by the
+  // monitor from startup, even when the tunnel is stopped or a link is
+  // excluded. The service counts only traffic routed through Omni-Route, so
+  // it remains a fallback if the monitor does not yet have a sample for a link.
   function liveOf(link: { key: string; mbps: number; avgMbps: number }) {
     const measured = monitor.snapshot?.links.find((entry) => entry.key === link.key);
     return measured && measured.state !== "offline" && typeof measured.liveMbps === "number"
@@ -57,37 +57,37 @@
   function meterAverageLabel(key: string) {
     const rate = live.get(key);
     if (!rate || rate.mbps >= 0.05) return undefined;
-    if (rate.test != null) return t("Ultimo speed test: {v}", { v: formatMbps(rate.test) });
-    if (rate.testPending) return t("Test velocità in corso…");
-    if (rate.testAttempted) return t("Test velocità non disponibile");
+    if (rate.test != null) return t("Last speed test: {v}", { v: formatMbps(rate.test) });
+    if (rate.testPending) return t("Running speed test…");
+    if (rate.testAttempted) return t("Speed test unavailable");
     return undefined;
   }
 
   function stateLabel() {
-    if (!status?.serviceAvailable) return t("Servizio non disponibile");
-    if (status.state === "active") return t("Tutto il PC è bilanciato");
-    if (status.state === "starting") return t("Attivazione in corso…");
-    if (status.state === "waiting") return t("In attesa di una connessione utilizzabile");
-    if (status.state === "error") return t("Intervento richiesto");
-    return t("Pronto");
+    if (!status?.serviceAvailable) return t("Service unavailable");
+    if (status.state === "active") return t("The whole PC is balanced");
+    if (status.state === "starting") return t("Activating…");
+    if (status.state === "waiting") return t("Waiting for a usable connection");
+    if (status.state === "error") return t("Action required");
+    return t("Ready");
   }
 
   function errorTitle() {
-    return status?.state === "error" ? t("Il tunnel non è partito.") : t("Il servizio non risponde.");
+    return status?.state === "error" ? t("The tunnel did not start.") : t("The service is not responding.");
   }
 
   function kindLabel(kind: string) {
     if (kind === "usb") return "USB";
     if (kind === "wifi") return "Wi-Fi";
     if (kind === "ethernet") return "Ethernet";
-    return t("Rete");
+    return t("Network");
   }
 
   // ---- linee che confluiscono nel tachimetro totale ----------------------
-  // Ogni link ha la sua linea: parte dal bordo destro della sua scheda ed
-  // entra nel tachimetro grande in un punto tutto suo, con un tracciato
-  // squadrato _|‾. Il tratteggio si muove verso il totale, più veloce quando
-  // il link trasporta più traffico, fermo quando è a zero.
+  // Each link has its own line, from the right edge of its card to a unique
+  // point on the large gauge, following a squared _|‾ path. The dashed line
+  // moves toward the total, faster when the link carries more traffic and
+  // remains still when traffic is zero.
   type Flow = { key: string; d: string; color: string; duration: number; idle: boolean; end: { x: number; y: number } };
 
   let stageEl = $state<HTMLDivElement | null>(null);
@@ -147,8 +147,9 @@
     return starts.map((_, i) => ({ x: hub.left, y: mid + (i - (n - 1) / 2) * gap }));
   }
 
-  // Tutte le linee girano alla stessa x. Solo se due tratti verticali si
-  // sovrapporrebbero, ognuna gira a una x sua, annidate così da non incrociarsi.
+  // All lines turn at the same x coordinate unless two vertical segments
+  // would overlap. In that case, each uses its own nested x position so they
+  // do not cross.
   function turnPoints(starts: { x: number; y: number }[], ends: { x: number; y: number }[]) {
     const left = Math.max(...starts.map((s) => s.x));
     const right = Math.min(...ends.map((e) => e.x));
@@ -156,7 +157,7 @@
     const spans = starts.map((s, i) => [Math.min(s.y, ends[i].y), Math.max(s.y, ends[i].y)]);
     const clash = spans.some(([a1, b1], i) => spans.some(([a2, b2], j) => i < j && a1 < b2 + 6 && a2 < b1 + 6 && Math.abs(starts[i].y - ends[i].y) > 1 && Math.abs(starts[j].y - ends[j].y) > 1));
     if (!clash) return starts.map(() => shared);
-    // chi deve scendere di più gira più vicino al totale (e viceversa per chi sale)
+    // The line that needs to fall the most runs closest to the total (and vice versa for rising lines).
     const reach = starts.map((s, i) => ends[i].y - s.y);
     const order = reach.map((r, i) => ({ r, i })).sort((a, b) => Math.abs(a.r) - Math.abs(b.r));
     const step = (right - left) / (order.length + 1);
@@ -168,8 +169,8 @@
   const flows = $derived.by((): Flow[] => {
     if (!geometry) return [];
     const { points, hub } = geometry;
-    // ogni connessione misurata confluisce nel totale, anche se esclusa dal
-    // bilanciamento: il suo traffico reale fa comunque parte della velocità
+    // Every measured connection contributes to the total, even if excluded
+    // from balancing: its actual traffic still contributes to the speed.
     const placed = feedLinks.flatMap((link) => {
       const start = points.get(link.key);
       return start ? [{ link, start }] : [];
@@ -192,9 +193,9 @@
 <section class="system-panel" class:active class:error={status?.state === "error"} aria-labelledby="system-title">
   <div class="system-primary">
     <div class="system-copy">
-      <span class="mode-kicker"><span class="mode-dot"></span> {t("Modalità sistema")}</span>
-      <h1 id="system-title">{t("Un’unica Internet, dietro tutte le tue connessioni.")}</h1>
-      <p>{t("Omni-Route distribuisce automaticamente i flussi di Windows tra Ethernet, Wi-Fi e tethering USB.")}</p>
+      <span class="mode-kicker"><span class="mode-dot"></span> {t("System mode")}</span>
+      <h1 id="system-title">{t("One Internet, behind all your connections.")}</h1>
+      <p>{t("Omni-Route automatically spreads Windows traffic flows across Ethernet, Wi-Fi and USB tethering.")}</p>
     </div>
 
     <div class="master-control">
@@ -207,10 +208,10 @@
         onclick={() => status?.enabled ? void systemBalance.toggle(false) : void systemBalance.startTunnel()}
       >
         {systemBalance.busy
-          ? t("Attivazione in corso…")
+          ? t("Activating…")
           : status?.enabled
-            ? t("Arresta tunnel")
-            : t("Avvia tunnel")}
+            ? t("Stop tunnel")
+            : t("Start tunnel")}
       </button>
     </div>
   </div>
@@ -219,8 +220,8 @@
     <div class="system-error" role="alert">
       <Icon name="activity" size={17} />
       <div>
-        <strong>{t("Il servizio Omni-Route è fermo.")}</strong>
-        <span>{t("Le connessioni vengono rilevate dal servizio di sistema: finché è fermo l'elenco resta vuoto.")}</span>
+        <strong>{t("The Omni-Route system service is unavailable.")}</strong>
+        <span>{t("The connection list appears after the system service starts. Starting it may ask for administrator approval.")}</span>
         {#if systemBalance.startError}<span>{systemBalance.startError}</span>{/if}
       </div>
     </div>
@@ -234,31 +235,31 @@
         disabled={systemBalance.busy}
         onclick={() => void systemBalance.startTunnel()}
       >
-        {systemBalance.busy ? t("Attivazione in corso…") : t("Riprova tunnel")}
+        {systemBalance.busy ? t("Activating…") : t("Retry tunnel")}
       </button>
     </div>
   {/if}
 
-  <div class="stage" bind:this={stageEl} aria-label={t("Tachimetri modalità sistema")}>
+  <div class="stage" bind:this={stageEl} aria-label={t("System mode gauges")}>
     <div class="feeds">
       <div class="feeds-heading">
-        <span>{t("Percorsi disponibili")}</span>
+        <span>{t("Available paths")}</span>
         <button type="button" onclick={() => void systemBalance.refresh()} disabled={systemBalance.busy}>
           <span class:spinning={systemBalance.busy}><Icon name="refresh" size={14} /></span>
-          {t("Rileva ora")}
+          {t("Detect now")}
         </button>
       </div>
       {#if !status}
-        <span class="link-placeholder">{t("Lettura del servizio…")}</span>
+        <span class="link-placeholder">{t("Reading service…")}</span>
       {:else if !status.serviceAvailable}
-        <span class="link-placeholder">{t("In attesa del servizio Omni-Route…")}</span>
+        <span class="link-placeholder">{t("Waiting for the Omni-Route service…")}</span>
       {:else if feedLinks.length === 0}
-        <span class="link-placeholder">{t("Nessuna connessione Internet stabile disponibile.")}</span>
+        <span class="link-placeholder">{t("No stable Internet connection available.")}</span>
       {:else}
         {#if availableLinks.length === 0}
           <p class="off-hint">{disabledLinks.length === 1
-            ? t("{name} è esclusa dal bilanciamento: accendila qui sotto per usarla con Omni-Route.", { name: disabledLinks[0].name })
-            : t("Le tue connessioni sono escluse dal bilanciamento: accendile qui sotto per usarle con Omni-Route.")}</p>
+            ? t("{name} is left out of balancing: switch it on below to use it with Omni-Route.", { name: disabledLinks[0].name })
+            : t("Your connections are left out of balancing: switch them on below to use them with Omni-Route.")}</p>
         {/if}
         <div class="feed-list" style={`--feeds: ${feedLinks.length}`}>
           {#each feedLinks as link (link.key)}
@@ -266,7 +267,7 @@
               <MiniGauge
                 row
                 label={link.name}
-                detail={link.enabled ? `${kindLabel(link.kind)} · ${link.localIp}` : `${kindLabel(link.kind)} · ${t("Esclusa")}`}
+                detail={link.enabled ? `${kindLabel(link.kind)} · ${link.localIp}` : `${kindLabel(link.kind)} · ${t("Left out")}`}
                 value={meterValue(link.key)}
                 average={live.get(link.key)?.avg ?? 0}
                 averageLabel={meterAverageLabel(link.key)}
@@ -279,7 +280,7 @@
                   class:on={link.enabled}
                   type="button"
                   role="switch"
-                  aria-label={t("Usa {name}", { name: link.name })}
+                  aria-label={t("Use {name}", { name: link.name })}
                   aria-checked={link.enabled}
                   onclick={() => void systemBalance.setLinkEnabled(link.key, !link.enabled)}
                 ><span></span></button>
@@ -307,7 +308,7 @@
 
     <div class="hub" bind:this={hubEl}>
       <MiniGauge
-        label={t("Totale combinato")}
+        label={t("Combined total")}
         value={totalNow}
         average={totalAvg}
         {scaleMax}
@@ -320,25 +321,25 @@
 
   <div class="system-stats">
     <div class="system-metric featured">
-      <span>{t("Traffico ora")}</span>
+      <span>{t("Traffic now")}</span>
       <strong>{formatMbps(totalNow)}</strong>
     </div>
     <div class="system-metric">
-      <span>{t("Media")}</span>
+      <span>{t("Average")}</span>
       <strong>{formatMbps(totalAvg)}</strong>
     </div>
     <div class="system-metric">
-      <span>{t("Link disponibili")}</span>
+      <span>{t("Available links")}</span>
       <strong>{availableLinks.length}</strong>
     </div>
     <div class="system-metric">
-      <span>{t("Flussi vivi")}</span>
+      <span>{t("Live flows")}</span>
       <strong>{(status?.tcpFlows ?? 0) + (status?.udpFlows ?? 0)}</strong>
     </div>
   </div>
 
   <p class="system-note">
-    {t("Bilanciamento automatico per flusso. I singoli download cifrati non vengono spezzati; per quelli usa l’acceleratore file qui sotto.")}
+    {t("Automatic per-flow balancing. Individual encrypted downloads are not split; use the file accelerator below for those.")}
   </p>
 </section>
 

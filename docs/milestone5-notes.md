@@ -1,69 +1,66 @@
-# Note — Milestone 5 (hot-plug, circuit breaker, reintegrazione, registro nomi)
+# Notes — Milestone 5 (hot-plug, circuit breaker, reintegration, name registry)
 
-## Stato al 2026-08-21
+## Status on 2026-08-21
 
-Circuit breaker per link e cap tentativi segmento (chiude un gap reale
-scoperto testando M4 con hardware vero, vedi `milestone4-notes.md`):
-committati insieme a M4, non ripetuti qui.
+Per-link circuit breaker and segment attempt cap (closing a real gap found
+while testing M4 with real hardware; see `milestone4-notes.md`): committed
+alongside M4, so they are not repeated here.
 
-**Fatto in questa milestone**:
-- `network/registry.rs`: `LinkRegistry`, schema `link_identity` esatto
-  dalla spec (§3.2). `upsert_seen()` crea al primo rilevamento (nome
-  auto-rilevato come `display_name` iniziale, colore dalla palette in
-  ordine) e non tocca mai nome/colore/enabled/metered scelti
-  dall'utente ai ricollegamenti successivi — criterio di uscita M5
-  ("ricollegamento su porta diversa mantiene nome e colore") verificato
-  con test (`reconnecting_never_overwrites_user_chosen_name_or_color`,
-  `disabled_link_stays_disabled_across_reconnects`). 9 test.
-- `network/link_monitor.rs`: rilevamento hot-plug via **polling di
-  sicurezza** (vedi sotto per la scelta deliberata di non implementare
-  il callback), `diff_known_interfaces()` pura e testata (Added/Removed
-  su cambio di `if_index`), `start_polling()` che lo gira ogni
-  `interval` su un task tokio. `ReintegrationRamp`: rientro a peso
-  conservativo (0.25) con risalita EWMA (§4.8 punto 3), mai un salto
-  diretto a peso pieno. 8 test.
+**Completed in this milestone**:
 
-## Scelta deliberata: solo polling, non il callback `NotifyIpInterfaceChange`
+- `network/registry.rs`: `LinkRegistry`, with the exact `link_identity`
+  schema from the spec (§3.2). `upsert_seen()` creates an entry on first
+  detection (auto-detected name as the initial `display_name`, colour from
+  the palette in order) and never changes the user's chosen name, colour,
+  enabled, or metered settings on later reconnects. The M5 exit criterion
+  ("reconnecting on another port preserves name and colour") was verified
+  with tests (`reconnecting_never_overwrites_user_chosen_name_or_color`,
+  `disabled_link_stays_disabled_across_reconnects`). 9 tests.
+- `network/link_monitor.rs`: hot-plug detection through **safety polling**
+  (see below for the deliberate choice not to implement the callback), a
+  pure and tested `diff_known_interfaces()` (Added/Removed when `if_index`
+  changes), and `start_polling()` to run it at each `interval` on a Tokio
+  task. `ReintegrationRamp`: conservative return at weight 0.25, with EWMA
+  ramp-up (§4.8 point 3), never an immediate jump to full weight. 8 tests.
 
-La spec chiede il callback Win32 `NotifyIpInterfaceChange` con polling
-di sicurezza a 2s come rete di protezione. Ho implementato **solo** il
-polling. Motivo: il callback è una funzione C con firma
-`extern "system"`, contesto passato per puntatore raw, invocata dal
-sistema su un thread arbitrario — codice `unsafe` che non ho modo di
-verificare in questa sessione senza scollegare/ricollegare hardware
-davvero, e un bug lì (marshaling sbagliato del contesto, use-after-free
-se il puntatore non resta valido) sarebbe silenzioso, non un panic
-pulito. Il polling da solo **soddisfa il requisito funzionale**
-(rilevamento entro ~2s, stesso valore che avrebbe la "rete di
-sicurezza"), a costo di un `list_adapters()` extra ogni 2s — trascurabile.
-Il callback resta un miglioramento futuro (latenza di rilevamento quasi
-zero invece di fino a 2s), non un buco funzionale.
+## Deliberate choice: polling only, no `NotifyIpInterfaceChange` callback
 
-## Non ancora fatto — il pezzo più grande mancante di M5
+The spec asks for the Win32 `NotifyIpInterfaceChange` callback with 2-second
+safety polling. I implemented **polling only**. The callback is an
+`extern "system"` C function with a raw pointer context, invoked by the
+system on an arbitrary thread — unsafe code I could not verify in this
+session without physically disconnecting and reconnecting hardware. A bug
+there (incorrect context marshaling or use-after-free if the pointer does
+not remain valid) would fail silently rather than panic cleanly. Polling
+alone **meets the functional requirement** (detection within about 2s, the
+same interval as the safety net), at the cost of one extra `list_adapters()`
+call every 2s — negligible. The callback remains a future improvement
+(near-zero detection latency instead of up to 2s), not a functional gap.
 
-**`link_monitor`/`ReintegrationRamp` non sono cablati a un orchestrator
-che aggiorna i worker durante un download attivo.** Oggi
-`orchestrator::multi_link_download` prende una lista fissa di
-`LinkSpec` all'avvio e non cambia più finché il download non finisce:
-se un link sparisce a metà, i suoi worker falliscono con errore di
-trasporto (assorbito dal circuit breaker/requeue, il download
-**continua** sugli altri link — questo già funziona, verificato nei
-test M4), ma se un link **compare** a metà download, nessuno lo nota:
-serve un `select!`/loop nell'orchestrator che ascolta
-`link_monitor::start_polling()` e spawna nuovi worker al volo per i
-link aggiunti, con `ReintegrationRamp` a governarne il ramp-up.
-Non l'ho fatto stanotte: è la parte più architetturalmente invasiva
-rimasta (l'orchestrator passa da "batch fisso" a "pool dinamico") e le
-altre milestone (M6 GUI, M7, M8) sono più grandi e più visibili nel
-complesso — priorità data a coprire tutta la roadmap almeno una volta
-piuttosto che approfondire questo singolo pezzo. **Prossimo passo
-naturale quando si torna qui**: questa riga di codice.
+## Not done yet — the largest remaining M5 item
 
-## Criterio di uscita M5 della spec
+**`link_monitor`/`ReintegrationRamp` are not connected to an orchestrator
+that updates workers during an active download.** Today,
+`orchestrator::multi_link_download` takes a fixed list of `LinkSpec` values
+at startup and does not change it until the download finishes. If a link
+disappears mid-download, its workers fail with a transport error (absorbed
+by the circuit breaker/requeue, while the download **continues** on other
+links — already working and verified in M4 tests). If a link **appears**
+mid-download, nothing notices. The orchestrator needs a `select!`/loop that
+listens to `link_monitor::start_polling()` and spawns workers for newly added
+links, with `ReintegrationRamp` controlling their ramp-up.
 
-"Ricollegamento su porta diversa mantiene nome e colore" —
-**soddisfatto** da `registry.rs` (la chiave stabile non dipende
-dall'indice di interfaccia/porta, §3.2, già validato in M1 con
-hardware reale; `upsert_seen` non tocca nome/colore ai ricollegamenti,
-testato sopra). La parte "hot-plug live durante un download" resta
-aperta come da sopra.
+I did not implement this overnight: it is the most architecturally invasive
+remaining item (the orchestrator changes from a fixed batch to a dynamic
+pool), and the other milestones (M6 GUI, M7, M8) cover larger and more
+visible areas overall. Priority went to covering the roadmap once rather
+than deepening this one item. **The natural next step** is this piece of
+code.
+
+## M5 exit criterion from the spec
+
+"Reconnecting on another port preserves name and colour" — **met** by
+`registry.rs` (the stable key does not depend on interface/port index, §3.2,
+already validated on real hardware in M1; `upsert_seen` does not change the
+name or colour on reconnect, as tested above). The "live hot-plug during a
+download" item remains open as described above.
